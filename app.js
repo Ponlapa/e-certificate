@@ -1,9 +1,9 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js?v=20261212-1632';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js?v=20261212-1642';
 
 // stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
-const APP_VERSION = '20261212-1632';
+const APP_VERSION = '20261212-1642';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);
@@ -19,6 +19,10 @@ const MOTION = {
   dragYaw: 0.004, dragPitch: 0.002,      // rad per pixel (full-width swipe ≈ 90°)
   inertia: 0.85,                         // per-frame decay of drag spin
   gyroGain: 0.6, gyroSmooth: 0.07,       // phone turn → view turn; lower smooth = calmer
+  // 2026-12-12: user — scene must stay on screen → gyro is a small tilt only, and the
+  // reference angle follows the phone so the scene drifts back to centre when held still.
+  gyroMax: 0.04,                         // rad (~2.3°) max view turn from the gyro
+  gyroRecenter: 0.8,                     // 1/s: how fast the reference follows the phone (~1–2 s)
   orbSpeed: 0.11, orbBobSpeed: 0.65, orbBob: 0.12,
   ringSpeed: 0.1, beamPulse: 1.5,
   panelBobSpeed: 0.6, panelBob: 0.04,
@@ -66,7 +70,9 @@ video.addEventListener('resize', fitCamTex);
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
 // Fit box: platform bottom (~-1.0 after camera tilt) to panel top (~6.4).
 const TARGET = new THREE.Vector3(0, 2.75, 0);
-const SCENE_W = 5.4, SCENE_H = 8.6, ELEV = THREE.MathUtils.degToRad(14);
+// Fit box (world units) kept fully on screen at zoom 1, incl. orbs at any orbit point and the
+// gyro tilt. Tuned with tests/ui-check.js "scene stays on screen" (bounds() <= 1).
+const SCENE_W = 6.2, SCENE_H = 9.4, ELEV = THREE.MathUtils.degToRad(14);
 let baseDist = 12;
 
 scene.add(new THREE.HemisphereLight(0xaee6ff, 0x0a1430, 1.4));
@@ -242,26 +248,36 @@ if (CFG.eventPhoto) {
 const look = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0 };
 // user view: yaw is unbounded (full 360° orbit), zoom multiplies the fitted distance
 const view = { yaw: 0, pitch: 0, zoom: 1, vYaw: 0 };
-const ZOOM_MIN = 0.55, ZOOM_MAX = 1.8, PITCH_MIN = -0.2, PITCH_MAX = 0.45;
+// zoom in at most ~15% (user: keep the scene on screen); zoom out stays free
+const ZOOM_MIN = 0.85, ZOOM_MAX = 1.8, PITCH_MIN = -0.2, PITCH_MAX = 0.45;
 const AUTO_IDLE_S = 4;          // auto orbit resumes after this many seconds without touch
 let autoW = 1;                  // 0..1 weight of the auto orbit
 let lastInteract = -Infinity;   // performance.now() of the last touch/drag/wheel
-const gyro = { on: false, a0: null, b0: null, yaw: 0, pitch: 0 };
+const gyro = { on: false, a: null, b: null, a0: null, b0: null, yaw: 0, pitch: 0 };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const D2R = Math.PI / 180;
+const wrap180 = (d) => ((d + 540) % 360) - 180;
 
+// raw angles only; the tilt is computed per frame in updateGyro()
 function onOrient(e) {
   if (e.alpha === null || e.beta === null) return;
-  if (gyro.a0 === null) { gyro.a0 = e.alpha; gyro.b0 = e.beta; }
-  let da = e.alpha - gyro.a0;
-  if (da > 180) da -= 360;
-  if (da < -180) da += 360;
-  const db = e.beta - gyro.b0;
-  const yaw = clamp(da * D2R * MOTION.gyroGain, -0.9, 0.9);
-  const pitch = clamp(db * D2R * MOTION.gyroGain, -0.6, 0.6);
-  // ignore sudden jumps (sensor flips near upright)
-  if (Math.abs(yaw - gyro.yaw) > 0.5) return;
-  gyro.yaw = yaw; gyro.pitch = pitch; gyro.on = true;
+  gyro.a = e.alpha; gyro.b = e.beta; gyro.on = true;
+}
+// small tilt (±gyroMax) relative to a reference that slowly follows the phone,
+// so holding the phone still at a new angle brings the scene back to the centre
+function updateGyro(dt) {
+  if (gyro.a === null) return;
+  if (gyro.a0 === null) { gyro.a0 = gyro.a; gyro.b0 = gyro.b; }
+  const g = D2R * MOTION.gyroGain;
+  const lim = MOTION.gyroMax / g;            // degrees of phone turn that give the max tilt
+  const k = Math.min(1, dt * MOTION.gyroRecenter);
+  // reference is dragged along so it is never more than `lim` away (big turns recover as fast as small ones)
+  let da = clamp(wrap180(gyro.a - gyro.a0), -lim, lim) * (1 - k);
+  let db = clamp(gyro.b - gyro.b0, -lim, lim) * (1 - k);
+  gyro.a0 = (gyro.a - da + 360) % 360;
+  gyro.b0 = gyro.b - db;
+  gyro.yaw = da * g;
+  gyro.pitch = db * g;
 }
 async function enableGyro() {
   try {
@@ -364,6 +380,7 @@ function frame() {
     TARGET.z + dist * Math.cos(elev) * Math.cos(orbit)
   );
   camera.lookAt(TARGET);
+  updateGyro(dt);
   look.tYaw = gyro.yaw; look.tPitch = gyro.pitch;
   look.yaw += (look.tYaw - look.yaw) * MOTION.gyroSmooth;
   look.pitch += (look.tPitch - look.pitch) * MOTION.gyroSmooth;
@@ -568,7 +585,33 @@ if (/[?&]debug=1/.test(location.search)) {
 }
 
 // read-only handle for automated tests (tests/ui-check.js)
-window.__ecertDebug = { camera, view, get autoW() { return autoW; } };
+// bounds(): how far the scene reaches on screen, in normalised device coords (±1 = screen edge)
+function sceneBounds() {
+  camera.updateMatrixWorld();
+  const pts = [];
+  const hw = PANEL_W / 2, hh = (PANEL_W * 700 / 1024) / 2;
+  [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]].forEach(([x, y]) => pts.push(panel.localToWorld(new THREE.Vector3(x, y, 0))));
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.sin(a) * 2.45, 0, Math.cos(a) * 2.45), new THREE.Vector3(Math.sin(a) * 2.45, 0.4, Math.cos(a) * 2.45));
+  }
+  pts.push(new THREE.Vector3(0, PAD_TOP + MASCOT_H, 0));
+  // every point an orb can reach on its orbit (not just where they are right now)
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  const sx = orbs[0].scale.x / 2, sy = orbs[0].scale.y / 2;
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2;
+    [0.95 - MOTION.orbBob, 0.95 + MOTION.orbBob].forEach((y) => {
+      const c = new THREE.Vector3(Math.sin(a) * ORBIT_R, y, Math.cos(a) * ORBIT_R);
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([u, v]) => pts.push(c.clone().addScaledVector(right, u * sx).addScaledVector(up, v * sy)));
+    });
+  }
+  let maxX = 0, maxY = 0;
+  pts.forEach((p) => { p.project(camera); maxX = Math.max(maxX, Math.abs(p.x)); maxY = Math.max(maxY, Math.abs(p.y)); });
+  return { maxX: +maxX.toFixed(3), maxY: +maxY.toFixed(3) };
+}
+window.__ecertDebug = { camera, view, look, gyro, bounds: sceneBounds, get autoW() { return autoW; } };
 
 // test hook (headless screenshots): ?auto=1 skips the start card
 if (/[?&]auto=1/.test(location.search)) { $('start').hidden = true; $('nodata').hidden = true; }
