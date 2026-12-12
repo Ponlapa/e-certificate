@@ -200,9 +200,14 @@ if (CFG.eventPhoto) {
   img.src = CFG.eventPhoto;
 }
 
-// ---------------------------------------------------------------- view control (gyro + drag)
+// ---------------------------------------------------------------- view control (auto orbit + drag/pinch + gyro)
 const look = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0 };
-const drag = { yaw: 0, pitch: 0 };
+// user view: yaw is unbounded (full 360° orbit), zoom multiplies the fitted distance
+const view = { yaw: 0, pitch: 0, zoom: 1, vYaw: 0 };
+const ZOOM_MIN = 0.55, ZOOM_MAX = 1.8, PITCH_MIN = -0.2, PITCH_MAX = 0.45;
+const AUTO_IDLE_S = 4;          // auto orbit resumes after this many seconds without touch
+let autoW = 1;                  // 0..1 weight of the auto orbit
+let lastInteract = -Infinity;   // performance.now() of the last touch/drag/wheel
 const gyro = { on: false, a0: null, b0: null, yaw: 0, pitch: 0 };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const D2R = Math.PI / 180;
@@ -231,22 +236,61 @@ async function enableGyro() {
 }
 function recenter() {
   gyro.a0 = null; gyro.yaw = 0; gyro.pitch = 0;
-  drag.yaw = 0; drag.pitch = 0;
+  view.yaw = 0; view.pitch = 0; view.zoom = 1; view.vYaw = 0;
 }
 
-let pDown = null, lastTap = 0;
+// one finger / mouse = orbit (360°) + tilt; two fingers = pinch zoom; wheel = zoom
+const pointers = new Map();
+let gesture = null, lastTap = 0;
+const touched = () => { lastInteract = performance.now(); };
+const pinchDist = () => {
+  const [a, b] = [...pointers.values()];
+  return Math.hypot(a.x - b.x, a.y - b.y) || 1;
+};
+function startGesture() {
+  if (pointers.size >= 2) gesture = { type: 'pinch', dist: pinchDist(), zoom: view.zoom };
+  else if (pointers.size === 1) gesture = { type: 'drag' };
+  else gesture = null;
+}
 glCanvas.addEventListener('pointerdown', (e) => {
-  pDown = { x: e.clientX, y: e.clientY, yaw: drag.yaw, pitch: drag.pitch };
-  const now = Date.now();
-  if (now - lastTap < 300) { recenter(); toast('จัดกึ่งกลางใหม่แล้ว'); }
-  lastTap = now;
+  try { glCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  view.vYaw = 0;
+  touched();
+  if (pointers.size === 1) {
+    const now = Date.now();
+    if (now - lastTap < 300) { recenter(); toast('จัดกึ่งกลางใหม่แล้ว'); }
+    lastTap = now;
+  }
+  startGesture();
 });
-window.addEventListener('pointermove', (e) => {
-  if (!pDown) return;
-  drag.yaw = clamp(pDown.yaw + (e.clientX - pDown.x) * 0.005, -1.2, 1.2);
-  drag.pitch = clamp(pDown.pitch + (e.clientY - pDown.y) * 0.003, -0.25, 0.35);
+glCanvas.addEventListener('pointermove', (e) => {
+  const prev = pointers.get(e.pointerId);
+  if (!prev || !gesture) return;
+  const cur = { x: e.clientX, y: e.clientY };
+  pointers.set(e.pointerId, cur);
+  touched();
+  if (gesture.type === 'drag') {
+    const dYaw = -(cur.x - prev.x) * 0.008;
+    view.yaw += dYaw;
+    view.vYaw = dYaw;
+    view.pitch = clamp(view.pitch + (cur.y - prev.y) * 0.004, PITCH_MIN, PITCH_MAX);
+  } else if (gesture.type === 'pinch' && pointers.size >= 2) {
+    view.zoom = clamp(gesture.zoom * gesture.dist / pinchDist(), ZOOM_MIN, ZOOM_MAX);
+  }
 });
-window.addEventListener('pointerup', () => { pDown = null; });
+const endPointer = (e) => {
+  if (!pointers.delete(e.pointerId)) return;
+  touched();
+  startGesture();
+};
+glCanvas.addEventListener('pointerup', endPointer);
+glCanvas.addEventListener('pointercancel', endPointer);
+glCanvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  view.zoom = clamp(view.zoom * (1 + e.deltaY * 0.001), ZOOM_MIN, ZOOM_MAX);
+  touched();
+}, { passive: false });
 
 // ---------------------------------------------------------------- layout
 function resize() {
@@ -268,13 +312,17 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
-  // camera: drag orbits around the scene, gyro turns the view (AR feel)
-  const orbit = drag.yaw;
-  const elev = ELEV + drag.pitch;
+  // camera: auto orbit (when idle) + user orbit/zoom; gyro turns the view (AR feel)
+  const idle = (performance.now() - lastInteract) / 1000 > AUTO_IDLE_S;
+  autoW += ((idle ? 1 : 0) - autoW) * Math.min(1, dt * (idle ? 0.7 : 5));
+  if (!gesture) { view.yaw += view.vYaw; view.vYaw *= 0.92; } // drag inertia
+  const orbit = view.yaw + autoW * Math.sin(t * 0.25) * 0.6;          // ±35°
+  const elev = ELEV + view.pitch + autoW * Math.sin(t * 0.21) * 0.06;
+  const dist = baseDist * view.zoom * (1 + autoW * Math.sin(t * 0.18) * 0.07);
   camera.position.set(
-    TARGET.x + baseDist * Math.cos(elev) * Math.sin(orbit),
-    TARGET.y + baseDist * Math.sin(elev),
-    TARGET.z + baseDist * Math.cos(elev) * Math.cos(orbit)
+    TARGET.x + dist * Math.cos(elev) * Math.sin(orbit),
+    TARGET.y + dist * Math.sin(elev),
+    TARGET.z + dist * Math.cos(elev) * Math.cos(orbit)
   );
   camera.lookAt(TARGET);
   look.tYaw = gyro.yaw; look.tPitch = gyro.pitch;
@@ -443,6 +491,9 @@ window.addEventListener('hashchange', () => {
 });
 
 showStart();
+
+// read-only handle for automated tests (tests/ui-check.js)
+window.__ecertDebug = { camera, view, get autoW() { return autoW; } };
 
 // test hook (headless screenshots): ?auto=1 skips the start card
 if (/[?&]auto=1/.test(location.search)) { $('start').hidden = true; $('nodata').hidden = true; }
