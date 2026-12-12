@@ -1,9 +1,9 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js?v=20261212-1618';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js?v=20261212-1632';
 
 // stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
-const APP_VERSION = '20261212-1618';
+const APP_VERSION = '20261212-1632';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);
@@ -44,6 +44,25 @@ const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, alpha: true, antial
 renderer.setClearColor(0x000000, 0);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
+
+// Camera feed is drawn by WebGL as the scene background (cover-cropped here), NOT by the
+// <video> element: iOS 18 Safari painted the MediaStream video smaller than its own
+// full-screen box (debug readout 2026-12-12: box 428x781, fit cover, picture ~half size).
+// The <video> only receives frames; it stays in the DOM, tiny and invisible.
+const camTex = new THREE.VideoTexture(video);
+camTex.colorSpace = THREE.SRGBColorSpace;
+camTex.generateMipmaps = false;
+camTex.minFilter = THREE.LinearFilter;
+function fitCamTex() {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const sw = glCanvas.width || window.innerWidth, sh = glCanvas.height || window.innerHeight;
+  if (!vw || !vh || !sw || !sh) return;
+  const va = vw / vh, sa = sw / sh;
+  if (va > sa) { camTex.repeat.set(sa / va, 1); camTex.offset.set((1 - sa / va) / 2, 0); }
+  else { camTex.repeat.set(1, va / sa); camTex.offset.set(0, (1 - va / sa) / 2); }
+}
+video.addEventListener('loadedmetadata', fitCamTex);
+video.addEventListener('resize', fitCamTex);
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
 // Fit box: platform bottom (~-1.0 after camera tilt) to panel top (~6.4).
 const TARGET = new THREE.Vector3(0, 2.75, 0);
@@ -320,6 +339,7 @@ function resize() {
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   baseDist = Math.max((SCENE_H / 2) / t, (SCENE_W / 2) / (t * camera.aspect));
   camera.updateProjectionMatrix();
+  fitCamTex();
 }
 window.addEventListener('resize', resize);
 resize();
@@ -386,6 +406,8 @@ let stream = null;
 function setCam(on) {
   camOn = on;
   document.body.classList.toggle('cam-on', on);
+  scene.background = on ? camTex : null;
+  if (on) fitCamTex();
 }
 async function startCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -422,19 +444,19 @@ function toggleCamera() {
 function safeName(s) {
   return String(s).replace(/[\\/:*?"<>|#%&{}$!'@+`=]/g, '').replace(/\s+/g, '_').slice(0, 60) || 'certificate';
 }
+// withCamera: the camera is already the WebGL background, so the canvas is the photo.
+// Otherwise render once without it on top of the branded backdrop.
 function snapshot(withCamera) {
+  const useCam = withCamera && camOn && video.videoWidth > 0;
+  const bg = scene.background;
+  if (!useCam) scene.background = null;
   renderer.render(scene, camera);
   const W = glCanvas.width, H = glCanvas.height;
   const out = makeCanvas(W, H);
   const ctx = out.getContext('2d');
-  if (withCamera && camOn && video.videoWidth) {
-    const s = Math.max(W / video.videoWidth, H / video.videoHeight);
-    const dw = video.videoWidth * s, dh = video.videoHeight * s;
-    ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh);
-  } else {
-    drawBackdrop(ctx, W, H);
-  }
+  if (!useCam) drawBackdrop(ctx, W, H);
   ctx.drawImage(glCanvas, 0, 0);
+  scene.background = bg;
   return out;
 }
 
@@ -537,6 +559,8 @@ if (/[?&]debug=1/.test(location.search)) {
       'window ' + innerWidth + 'x' + innerHeight + ' dpr ' + devicePixelRatio + (vv ? ' | vv ' + Math.round(vv.width) + 'x' + Math.round(vv.height) + ' s' + vv.scale.toFixed(2) : ''),
       'video src ' + video.videoWidth + 'x' + video.videoHeight + ' | box ' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height),
       'css fit ' + cs.objectFit + ' vis ' + cs.visibility + ' disp ' + cs.display + ' | camOn ' + camOn,
+      'gl bg ' + (scene.background === camTex ? 'camera' : 'none') + ' canvas ' + glCanvas.width + 'x' + glCanvas.height +
+        ' rep ' + camTex.repeat.x.toFixed(3) + ',' + camTex.repeat.y.toFixed(3) + ' off ' + camTex.offset.x.toFixed(3) + ',' + camTex.offset.y.toFixed(3),
       'track ' + (tr ? tr.readyState + ' en=' + tr.enabled + ' ' + (st.width || '?') + 'x' + (st.height || '?') + ' ' + (st.facingMode || '') : 'none'),
       'events video-resize ' + ev.vresize + ' win-resize ' + ev.wresize + ' orient ' + ev.orient
     ].join('\n');

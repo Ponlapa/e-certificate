@@ -25,9 +25,9 @@
       linear-gradient(90deg, rgba(95, 225, 255, .06) 1px, transparent 1px) 0 0 / 40px 40px,
       linear-gradient(180deg, #071226 0%, #0b1c3a 55%, #050b18 100%);
   }
-  /* visibility (not display) so iOS Safari keeps the video laid out full screen when toggled */
-  #cam { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; visibility: hidden; }
-  body.cam-on #cam { visibility: visible; }
+  /* the video only feeds frames to WebGL (app.js draws the camera); kept in the DOM, tiny and invisible.
+     Not display:none / visibility:hidden — iOS may stop delivering frames for those. */
+  #cam { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; }
   #gl { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
 
   .topbar {
@@ -145,8 +145,8 @@
 
   <div class="ver" id="ver"></div>
 
-  <script src="config.js?v=20261212-1618"></script>
-  <script src="certlink.js?v=20261212-1618"></script>
-  <script type="module" src="app.js?v=20261212-1618"></script>
+  <script src="config.js?v=20261212-1632"></script>
+  <script src="certlink.js?v=20261212-1632"></script>
+  <script type="module" src="app.js?v=20261212-1632"></script>
 </body>
 </html>
