@@ -1,11 +1,30 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js?v=20261212-1618';
+
+// stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
+const APP_VERSION = '20261212-1618';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);
 const video = $('cam');
 const glCanvas = $('gl');
+
+// ---------------------------------------------------------------- motion tuning (one place)
+// 2026-12-12: user found the overlay too fast → everything roughly halved.
+const MOTION = {
+  orbitSpeed: 0.125, orbitSwing: 0.35,   // auto orbit: rad/s phase, ±20° swing
+  tiltSpeed: 0.1, tiltSwing: 0.04,
+  zoomSpeed: 0.09, zoomSwing: 0.04,
+  dragYaw: 0.004, dragPitch: 0.002,      // rad per pixel (full-width swipe ≈ 90°)
+  inertia: 0.85,                         // per-frame decay of drag spin
+  gyroGain: 0.6, gyroSmooth: 0.07,       // phone turn → view turn; lower smooth = calmer
+  orbSpeed: 0.11, orbBobSpeed: 0.65, orbBob: 0.12,
+  ringSpeed: 0.1, beamPulse: 1.5,
+  panelBobSpeed: 0.6, panelBob: 0.04,
+  mascotBobSpeed: 0.8, mascotBob: 0.04, modelSway: 0.25,
+  particleMin: 0.12, particleRand: 0.3
+};
 
 // ---------------------------------------------------------------- data
 let cert = window.CertLink.parseHash(location.hash);
@@ -105,7 +124,7 @@ function resetParticle(i, anyHeight) {
   partPos[i * 3] = Math.cos(a) * r;
   partPos[i * 3 + 1] = anyHeight ? PAD_TOP + Math.random() * 3.2 : PAD_TOP;
   partPos[i * 3 + 2] = Math.sin(a) * r;
-  partSpeed[i] = 0.25 + Math.random() * 0.6;
+  partSpeed[i] = MOTION.particleMin + Math.random() * MOTION.particleRand;
 }
 for (let i = 0; i < N_PART; i++) resetParticle(i, true);
 const partGeo = new THREE.BufferGeometry();
@@ -219,8 +238,8 @@ function onOrient(e) {
   if (da > 180) da -= 360;
   if (da < -180) da += 360;
   const db = e.beta - gyro.b0;
-  const yaw = clamp(da * D2R, -0.9, 0.9);
-  const pitch = clamp(db * D2R, -0.6, 0.6);
+  const yaw = clamp(da * D2R * MOTION.gyroGain, -0.9, 0.9);
+  const pitch = clamp(db * D2R * MOTION.gyroGain, -0.6, 0.6);
   // ignore sudden jumps (sensor flips near upright)
   if (Math.abs(yaw - gyro.yaw) > 0.5) return;
   gyro.yaw = yaw; gyro.pitch = pitch; gyro.on = true;
@@ -271,10 +290,10 @@ glCanvas.addEventListener('pointermove', (e) => {
   pointers.set(e.pointerId, cur);
   touched();
   if (gesture.type === 'drag') {
-    const dYaw = -(cur.x - prev.x) * 0.008;
+    const dYaw = -(cur.x - prev.x) * MOTION.dragYaw;
     view.yaw += dYaw;
     view.vYaw = dYaw;
-    view.pitch = clamp(view.pitch + (cur.y - prev.y) * 0.004, PITCH_MIN, PITCH_MAX);
+    view.pitch = clamp(view.pitch + (cur.y - prev.y) * MOTION.dragPitch, PITCH_MIN, PITCH_MAX);
   } else if (gesture.type === 'pinch' && pointers.size >= 2) {
     view.zoom = clamp(gesture.zoom * gesture.dist / pinchDist(), ZOOM_MIN, ZOOM_MAX);
   }
@@ -315,10 +334,10 @@ function frame() {
   // camera: auto orbit (when idle) + user orbit/zoom; gyro turns the view (AR feel)
   const idle = (performance.now() - lastInteract) / 1000 > AUTO_IDLE_S;
   autoW += ((idle ? 1 : 0) - autoW) * Math.min(1, dt * (idle ? 0.7 : 5));
-  if (!gesture) { view.yaw += view.vYaw; view.vYaw *= 0.92; } // drag inertia
-  const orbit = view.yaw + autoW * Math.sin(t * 0.25) * 0.6;          // ±35°
-  const elev = ELEV + view.pitch + autoW * Math.sin(t * 0.21) * 0.06;
-  const dist = baseDist * view.zoom * (1 + autoW * Math.sin(t * 0.18) * 0.07);
+  if (!gesture) { view.yaw += view.vYaw; view.vYaw *= MOTION.inertia; } // drag inertia
+  const orbit = view.yaw + autoW * Math.sin(t * MOTION.orbitSpeed) * MOTION.orbitSwing;
+  const elev = ELEV + view.pitch + autoW * Math.sin(t * MOTION.tiltSpeed) * MOTION.tiltSwing;
+  const dist = baseDist * view.zoom * (1 + autoW * Math.sin(t * MOTION.zoomSpeed) * MOTION.zoomSwing);
   camera.position.set(
     TARGET.x + dist * Math.cos(elev) * Math.sin(orbit),
     TARGET.y + dist * Math.sin(elev),
@@ -326,8 +345,8 @@ function frame() {
   );
   camera.lookAt(TARGET);
   look.tYaw = gyro.yaw; look.tPitch = gyro.pitch;
-  look.yaw += (look.tYaw - look.yaw) * 0.15;
-  look.pitch += (look.tPitch - look.pitch) * 0.15;
+  look.yaw += (look.tYaw - look.yaw) * MOTION.gyroSmooth;
+  look.pitch += (look.tPitch - look.pitch) * MOTION.gyroSmooth;
   camera.rotateY(look.yaw);
   camera.rotateX(look.pitch);
 
@@ -336,18 +355,18 @@ function frame() {
     obj.getWorldPosition(tmp);
     obj.rotation.y = Math.atan2(camera.position.x - tmp.x, camera.position.z - tmp.z);
   };
-  panel.position.y = PANEL_Y + Math.sin(t * 1.2) * 0.06;
+  panel.position.y = PANEL_Y + Math.sin(t * MOTION.panelBobSpeed) * MOTION.panelBob;
   faceY(panel);
-  mascot.position.y = PAD_TOP + 0.04 + Math.sin(t * 1.6) * 0.05;
-  if (mascot.userData.model) mascot.rotation.y = Math.sin(t * 0.5) * 0.4;
+  mascot.position.y = PAD_TOP + 0.04 + Math.sin(t * MOTION.mascotBobSpeed) * MOTION.mascotBob;
+  if (mascot.userData.model) mascot.rotation.y = Math.sin(t * MOTION.modelSway) * 0.4;
   mascot.children.forEach((c) => { if (c.userData.billboard) faceY(c); });
 
-  padTop.rotation.z = t * 0.25;
-  beam.material.opacity = 0.26 + Math.sin(t * 3) * 0.06;
+  padTop.rotation.z = t * MOTION.ringSpeed;
+  beam.material.opacity = 0.26 + Math.sin(t * MOTION.beamPulse) * 0.06;
 
   orbs.forEach((sp, i) => {
-    const a = sp.userData.phase + t * 0.22;
-    sp.position.set(Math.sin(a) * ORBIT_R, 0.95 + Math.sin(t * 1.3 + i) * 0.18, Math.cos(a) * ORBIT_R);
+    const a = sp.userData.phase + t * MOTION.orbSpeed;
+    sp.position.set(Math.sin(a) * ORBIT_R, 0.95 + Math.sin(t * MOTION.orbBobSpeed + i) * MOTION.orbBob, Math.cos(a) * ORBIT_R);
   });
 
   for (let i = 0; i < N_PART; i++) {
@@ -491,6 +510,38 @@ window.addEventListener('hashchange', () => {
 });
 
 showStart();
+
+// version label (tells which build the phone is really running)
+$('ver').textContent = 'v' + APP_VERSION;
+
+// ?debug=1 → live readout of camera/video sizes, for phone bug reports (screenshot it)
+if (/[?&]debug=1/.test(location.search)) {
+  const box = document.createElement('pre');
+  box.id = 'debugBox';
+  box.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 44px);z-index:30;margin:0;padding:8px 10px;' +
+    'max-width:94vw;background:rgba(0,0,0,.72);color:#9ef3ff;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;' +
+    'border-radius:8px;white-space:pre-wrap;pointer-events:none';
+  document.body.appendChild(box);
+  const ev = { vresize: 0, wresize: 0, orient: 0 };
+  video.addEventListener('resize', () => { ev.vresize++; });
+  window.addEventListener('resize', () => { ev.wresize++; });
+  window.addEventListener('orientationchange', () => { ev.orient++; });
+  setInterval(() => {
+    const r = video.getBoundingClientRect();
+    const cs = getComputedStyle(video);
+    const tr = stream && stream.getVideoTracks()[0];
+    const st = tr && tr.getSettings ? tr.getSettings() : {};
+    const vv = window.visualViewport;
+    box.textContent = [
+      'ver ' + APP_VERSION + ' | ' + navigator.userAgent.replace(/^.*?\(([^)]*)\).*$/, '$1'),
+      'window ' + innerWidth + 'x' + innerHeight + ' dpr ' + devicePixelRatio + (vv ? ' | vv ' + Math.round(vv.width) + 'x' + Math.round(vv.height) + ' s' + vv.scale.toFixed(2) : ''),
+      'video src ' + video.videoWidth + 'x' + video.videoHeight + ' | box ' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height),
+      'css fit ' + cs.objectFit + ' vis ' + cs.visibility + ' disp ' + cs.display + ' | camOn ' + camOn,
+      'track ' + (tr ? tr.readyState + ' en=' + tr.enabled + ' ' + (st.width || '?') + 'x' + (st.height || '?') + ' ' + (st.facingMode || '') : 'none'),
+      'events video-resize ' + ev.vresize + ' win-resize ' + ev.wresize + ' orient ' + ev.orient
+    ].join('\n');
+  }, 500);
+}
 
 // read-only handle for automated tests (tests/ui-check.js)
 window.__ecertDebug = { camera, view, get autoW() { return autoW; } };
