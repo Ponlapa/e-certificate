@@ -1,0 +1,442 @@
+// AR certificate page: camera background + three.js hologram scene.
+import * as THREE from 'three';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js';
+
+const CFG = window.CERT_CONFIG;
+const $ = (id) => document.getElementById(id);
+const video = $('cam');
+const glCanvas = $('gl');
+
+// ---------------------------------------------------------------- data
+let cert = window.CertLink.parseHash(location.hash);
+let demo = false;
+function recipient() {
+  if (cert) return { name: cert.name, date: cert.date || CFG.defaultDate };
+  return { name: 'ตัวอย่าง ชื่อ-นามสกุล', date: CFG.defaultDate };
+}
+
+document.title = CFG.pageTitle;
+$('title').textContent = CFG.pageTitle;
+$('startKicker').textContent = CFG.heading;
+$('startCourse').textContent = CFG.courseTitle;
+
+// ---------------------------------------------------------------- renderer
+const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+renderer.setClearColor(0x000000, 0);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+// Fit box: platform bottom (~-1.0 after camera tilt) to panel top (~6.4).
+const TARGET = new THREE.Vector3(0, 2.75, 0);
+const SCENE_W = 5.4, SCENE_H = 8.6, ELEV = THREE.MathUtils.degToRad(14);
+let baseDist = 12;
+
+scene.add(new THREE.HemisphereLight(0xaee6ff, 0x0a1430, 1.4));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+sun.position.set(3, 6, 5);
+scene.add(sun);
+const padLight = new THREE.PointLight(0x5fe1ff, 8, 8);
+padLight.position.set(0, 1.2, 0.8);
+scene.add(padLight);
+
+function canvasTexture(canvas) {
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return t;
+}
+
+// ---------------------------------------------------------------- platform
+const platform = new THREE.Group();
+scene.add(platform);
+const PAD_TOP = 0.42;
+{
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.25, 2.45, 0.38, 72),
+    new THREE.MeshStandardMaterial({ color: 0x1b2747, metalness: 0.7, roughness: 0.35 })
+  );
+  base.position.y = 0.19;
+  platform.add(base);
+  const tier = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.45, 1.55, 0.08, 64),
+    new THREE.MeshStandardMaterial({ color: 0x24345c, metalness: 0.6, roughness: 0.3 })
+  );
+  tier.position.y = PAD_TOP - 0.02;
+  platform.add(tier);
+  const neon = (r, y, color) => {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.03, 8, 120), new THREE.MeshBasicMaterial({ color }));
+    m.rotation.x = Math.PI / 2; m.position.y = y; platform.add(m);
+  };
+  neon(2.27, 0.37, 0x5fe1ff);
+  neon(2.4, 0.06, 0xb46bff);
+  neon(1.5, PAD_TOP + 0.02, 0x5fe1ff);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.07, 0.04), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xb46bff : 0x5fe1ff }));
+    pod.position.set(Math.sin(a) * 2.37, 0.2, Math.cos(a) * 2.37);
+    pod.rotation.y = a;
+    platform.add(pod);
+  }
+}
+const topTex = canvasTexture((() => { const c = makeCanvas(1024, 1024); drawPlatformTop(c); return c; })());
+const padTop = new THREE.Mesh(
+  new THREE.CircleGeometry(2.25, 96),
+  new THREE.MeshBasicMaterial({ map: topTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
+);
+padTop.rotation.x = -Math.PI / 2;
+padTop.position.y = 0.385;
+platform.add(padTop);
+
+const beamTex = canvasTexture((() => { const c = makeCanvas(256, 256); drawBeam(c); return c; })());
+const beam = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.05, 1.45, 2.9, 64, 1, true),
+  new THREE.MeshBasicMaterial({ map: beamTex, color: 0x5fe1ff, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+);
+beam.position.y = PAD_TOP + 1.45;
+scene.add(beam);
+
+// ---------------------------------------------------------------- particles
+const dotTex = canvasTexture((() => { const c = makeCanvas(64, 64); drawDot(c); return c; })());
+const N_PART = 140;
+const partPos = new Float32Array(N_PART * 3);
+const partSpeed = new Float32Array(N_PART);
+function resetParticle(i, anyHeight) {
+  const a = Math.random() * Math.PI * 2, r = 0.3 + Math.random() * 1.6;
+  partPos[i * 3] = Math.cos(a) * r;
+  partPos[i * 3 + 1] = anyHeight ? PAD_TOP + Math.random() * 3.2 : PAD_TOP;
+  partPos[i * 3 + 2] = Math.sin(a) * r;
+  partSpeed[i] = 0.25 + Math.random() * 0.6;
+}
+for (let i = 0; i < N_PART; i++) resetParticle(i, true);
+const partGeo = new THREE.BufferGeometry();
+partGeo.setAttribute('position', new THREE.BufferAttribute(partPos, 3));
+const particles = new THREE.Points(partGeo, new THREE.PointsMaterial({
+  map: dotTex, size: 0.09, color: 0x9ef3ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+}));
+scene.add(particles);
+
+// ---------------------------------------------------------------- mascot
+const MASCOT_H = 2.7;
+const mascot = new THREE.Group();
+mascot.position.y = PAD_TOP;
+scene.add(mascot);
+function addMascotSprite() {
+  new THREE.TextureLoader().load(CFG.mascotImage, (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const aspect = tex.image.width / tex.image.height;
+    const plane = new THREE.Mesh(
+      new THREE.PlaneGeometry(MASCOT_H * aspect, MASCOT_H),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide })
+    );
+    plane.position.y = MASCOT_H / 2;
+    plane.userData.billboard = true;
+    mascot.add(plane);
+  });
+}
+if (CFG.mascotModel) {
+  import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) => {
+    new GLTFLoader().load(CFG.mascotModel, (gltf) => {
+      const obj = gltf.scene;
+      const box = new THREE.Box3().setFromObject(obj);
+      const size = box.getSize(new THREE.Vector3());
+      const s = MASCOT_H / (size.y || 1);
+      obj.scale.setScalar(s);
+      box.setFromObject(obj);
+      obj.position.y -= box.min.y;
+      obj.position.x -= (box.min.x + box.max.x) / 2;
+      obj.position.z -= (box.min.z + box.max.z) / 2;
+      mascot.add(obj);
+      mascot.userData.model = true;
+    }, undefined, () => addMascotSprite());
+  }).catch(() => addMascotSprite());
+} else {
+  addMascotSprite();
+}
+
+// ---------------------------------------------------------------- tool orbs
+const ORBIT_R = 2.35;
+const orbs = CFG.tools.map((label, i) => {
+  const c = makeCanvas(256, 320);
+  drawOrb(c, label);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTexture(c), transparent: true, depthWrite: false }));
+  sp.scale.set(0.95, 0.95 * 320 / 256, 1);
+  sp.userData = { phase: (i / CFG.tools.length) * Math.PI * 2 };
+  scene.add(sp);
+  return sp;
+});
+
+// ---------------------------------------------------------------- certificate panel
+const panelCanvas = makeCanvas(1024, 700);
+const panelTex = canvasTexture(panelCanvas);
+const PANEL_W = 4.3;
+const panel = new THREE.Mesh(
+  new THREE.PlaneGeometry(PANEL_W, PANEL_W * 700 / 1024),
+  new THREE.MeshBasicMaterial({ map: panelTex, transparent: true, depthWrite: false, side: THREE.DoubleSide })
+);
+panel.userData.billboard = true;
+const PANEL_Y = PAD_TOP + MASCOT_H + 0.25 + (PANEL_W * 700 / 1024) / 2;
+panel.position.y = PANEL_Y;
+panel.renderOrder = 2;
+scene.add(panel);
+
+let eventPhoto = null;
+function paintPanel() {
+  const r = recipient();
+  drawPanel(panelCanvas, {
+    heading: CFG.heading,
+    course: CFG.courseTitle,
+    label: CFG.recipientLabel,
+    name: r.name,
+    dateLabel: CFG.dateLabel,
+    date: thaiDate(r.date),
+    photo: eventPhoto
+  });
+  panelTex.needsUpdate = true;
+}
+paintPanel();
+if (CFG.eventPhoto) {
+  const img = new Image();
+  img.onload = () => { eventPhoto = img; paintPanel(); };
+  img.src = CFG.eventPhoto;
+}
+
+// ---------------------------------------------------------------- view control (gyro + drag)
+const look = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0 };
+const drag = { yaw: 0, pitch: 0 };
+const gyro = { on: false, a0: null, b0: null, yaw: 0, pitch: 0 };
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const D2R = Math.PI / 180;
+
+function onOrient(e) {
+  if (e.alpha === null || e.beta === null) return;
+  if (gyro.a0 === null) { gyro.a0 = e.alpha; gyro.b0 = e.beta; }
+  let da = e.alpha - gyro.a0;
+  if (da > 180) da -= 360;
+  if (da < -180) da += 360;
+  const db = e.beta - gyro.b0;
+  const yaw = clamp(da * D2R, -0.9, 0.9);
+  const pitch = clamp(db * D2R, -0.6, 0.6);
+  // ignore sudden jumps (sensor flips near upright)
+  if (Math.abs(yaw - gyro.yaw) > 0.5) return;
+  gyro.yaw = yaw; gyro.pitch = pitch; gyro.on = true;
+}
+async function enableGyro() {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const res = await DeviceOrientationEvent.requestPermission();
+      if (res !== 'granted') return;
+    }
+    window.addEventListener('deviceorientation', onOrient);
+  } catch (e) { /* motion not available: drag still works */ }
+}
+function recenter() {
+  gyro.a0 = null; gyro.yaw = 0; gyro.pitch = 0;
+  drag.yaw = 0; drag.pitch = 0;
+}
+
+let pDown = null, lastTap = 0;
+glCanvas.addEventListener('pointerdown', (e) => {
+  pDown = { x: e.clientX, y: e.clientY, yaw: drag.yaw, pitch: drag.pitch };
+  const now = Date.now();
+  if (now - lastTap < 300) { recenter(); toast('จัดกึ่งกลางใหม่แล้ว'); }
+  lastTap = now;
+});
+window.addEventListener('pointermove', (e) => {
+  if (!pDown) return;
+  drag.yaw = clamp(pDown.yaw + (e.clientX - pDown.x) * 0.005, -1.2, 1.2);
+  drag.pitch = clamp(pDown.pitch + (e.clientY - pDown.y) * 0.003, -0.25, 0.35);
+});
+window.addEventListener('pointerup', () => { pDown = null; });
+
+// ---------------------------------------------------------------- layout
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  baseDist = Math.max((SCENE_H / 2) / t, (SCENE_W / 2) / (t * camera.aspect));
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------------------------------------------------------------- loop
+const clock = new THREE.Clock();
+const tmp = new THREE.Vector3();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  // camera: drag orbits around the scene, gyro turns the view (AR feel)
+  const orbit = drag.yaw;
+  const elev = ELEV + drag.pitch;
+  camera.position.set(
+    TARGET.x + baseDist * Math.cos(elev) * Math.sin(orbit),
+    TARGET.y + baseDist * Math.sin(elev),
+    TARGET.z + baseDist * Math.cos(elev) * Math.cos(orbit)
+  );
+  camera.lookAt(TARGET);
+  look.tYaw = gyro.yaw; look.tPitch = gyro.pitch;
+  look.yaw += (look.tYaw - look.yaw) * 0.15;
+  look.pitch += (look.tPitch - look.pitch) * 0.15;
+  camera.rotateY(look.yaw);
+  camera.rotateX(look.pitch);
+
+  // billboards face the camera around Y
+  const faceY = (obj) => {
+    obj.getWorldPosition(tmp);
+    obj.rotation.y = Math.atan2(camera.position.x - tmp.x, camera.position.z - tmp.z);
+  };
+  panel.position.y = PANEL_Y + Math.sin(t * 1.2) * 0.06;
+  faceY(panel);
+  mascot.position.y = PAD_TOP + 0.04 + Math.sin(t * 1.6) * 0.05;
+  if (mascot.userData.model) mascot.rotation.y = Math.sin(t * 0.5) * 0.4;
+  mascot.children.forEach((c) => { if (c.userData.billboard) faceY(c); });
+
+  padTop.rotation.z = t * 0.25;
+  beam.material.opacity = 0.26 + Math.sin(t * 3) * 0.06;
+
+  orbs.forEach((sp, i) => {
+    const a = sp.userData.phase + t * 0.22;
+    sp.position.set(Math.sin(a) * ORBIT_R, 0.95 + Math.sin(t * 1.3 + i) * 0.18, Math.cos(a) * ORBIT_R);
+  });
+
+  for (let i = 0; i < N_PART; i++) {
+    partPos[i * 3 + 1] += partSpeed[i] * dt;
+    if (partPos[i * 3 + 1] > PAD_TOP + 3.3) resetParticle(i, false);
+  }
+  partGeo.attributes.position.needsUpdate = true;
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---------------------------------------------------------------- camera feed
+let camOn = false;
+let stream = null;
+function setCam(on) {
+  camOn = on;
+  document.body.classList.toggle('cam-on', on);
+}
+async function startCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    toast('อุปกรณ์นี้เปิดกล้องผ่านเว็บไม่ได้ — แสดงพื้นหลังแทน');
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+    setCam(true);
+  } catch (e) {
+    setCam(false);
+    toast('เปิดกล้องไม่ได้ (ยังไม่อนุญาต?) — แสดงพื้นหลังแทน');
+  }
+}
+function stopCamera() {
+  if (stream) stream.getTracks().forEach((tr) => tr.stop());
+  stream = null;
+  video.srcObject = null;
+  setCam(false);
+}
+
+// ---------------------------------------------------------------- capture & save
+function safeName(s) {
+  return String(s).replace(/[\\/:*?"<>|#%&{}$!'@+`=]/g, '').replace(/\s+/g, '_').slice(0, 60) || 'certificate';
+}
+function snapshot(withCamera) {
+  renderer.render(scene, camera);
+  const W = glCanvas.width, H = glCanvas.height;
+  const out = makeCanvas(W, H);
+  const ctx = out.getContext('2d');
+  if (withCamera && camOn && video.videoWidth) {
+    const s = Math.max(W / video.videoWidth, H / video.videoHeight);
+    const dw = video.videoWidth * s, dh = video.videoHeight * s;
+    ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  } else {
+    drawBackdrop(ctx, W, H);
+  }
+  ctx.drawImage(glCanvas, 0, 0);
+  return out;
+}
+
+let pending = null; // { blob, url, file }
+function openPreview(canvas, suffix) {
+  canvas.toBlob((blob) => {
+    if (!blob) { toast('สร้างภาพไม่สำเร็จ'); return; }
+    if (pending) URL.revokeObjectURL(pending.url);
+    const name = `${CFG.filePrefix}_${safeName(recipient().name)}_${suffix}.png`;
+    pending = { blob, url: URL.createObjectURL(blob), file: new File([blob], name, { type: 'image/png' }) };
+    $('previewImg').src = pending.url;
+    $('preview').hidden = false;
+  }, 'image/png');
+}
+async function savePending() {
+  if (!pending) return;
+  const { file, url } = pending;
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: CFG.pageTitle });
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+  const a = document.createElement('a');
+  a.href = url; a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  toast('บันทึกภาพแล้ว');
+}
+
+// ---------------------------------------------------------------- UI
+let toastTimer = 0;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function showStart() {
+  if (!cert && !demo) {
+    $('start').hidden = true;
+    $('nodata').hidden = false;
+    return;
+  }
+  $('nodata').hidden = true;
+  $('startName').textContent = recipient().name;
+  $('start').hidden = false;
+}
+
+$('btnStartCam').addEventListener('click', async () => {
+  $('start').hidden = true;
+  const g = enableGyro(); // must start inside the tap for iOS
+  await startCamera();
+  await g;
+});
+$('btnStartNoCam').addEventListener('click', () => {
+  $('start').hidden = true;
+  enableGyro();
+});
+$('btnDemo').addEventListener('click', () => { demo = true; paintPanel(); showStart(); });
+$('btnAR').addEventListener('click', () => { camOn ? stopCamera() : startCamera(); });
+$('btnShot').addEventListener('click', () => openPreview(snapshot(true), 'photo'));
+$('btnFull').addEventListener('click', () => openPreview(snapshot(false), 'full'));
+$('btnSave').addEventListener('click', savePending);
+$('btnClose').addEventListener('click', () => { $('preview').hidden = true; });
+window.addEventListener('hashchange', () => {
+  cert = window.CertLink.parseHash(location.hash);
+  paintPanel();
+  showStart();
+});
+
+showStart();
+
+// test hook (headless screenshots): ?auto=1 skips the start card
+if (/[?&]auto=1/.test(location.search)) { $('start').hidden = true; $('nodata').hidden = true; }

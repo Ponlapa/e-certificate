@@ -1,0 +1,111 @@
+/*
+ * CertLink — build and parse personal AR certificate links.
+ *
+ * The recipient's data lives only in the URL fragment (#...), which browsers
+ * never send to the web server, so the hosting side keeps no name list.
+ *   https://host/path/#n=<base64url(UTF-8 name)>&d=YYYY-MM-DD
+ *
+ * Works as a browser global (window.CertLink), an ES-module side effect, and
+ * a CommonJS module (Node tests).
+ */
+(function (root) {
+  'use strict';
+
+  var MAX_NAME_LEN = 120;
+
+  function utf8Encode(str) {
+    return new TextEncoder().encode(str);
+  }
+
+  function utf8Decode(bytes) {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  }
+
+  function bytesToBase64Url(bytes) {
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function base64UrlToBytes(s) {
+    if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new Error('bad base64url');
+    var b64 = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    var bin = atob(b64);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  /** Collapse whitespace and trim; returns '' for null/undefined. */
+  function cleanName(name) {
+    if (name === null || name === undefined) return '';
+    return String(name).replace(/\s+/g, ' ').trim();
+  }
+
+  function isValidDate(d) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+    var t = new Date(d + 'T00:00:00Z');
+    return !isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
+  }
+
+  /** Make the base URL end with exactly one '/' unless it ends in a file name. */
+  function normalizeBase(base) {
+    var b = String(base || '').trim().replace(/#.*$/, '');
+    if (!/^https?:\/\//i.test(b)) throw new Error('Base URL must start with http:// or https://');
+    if (!/\.html?$/i.test(b) && !/\/$/.test(b)) b += '/';
+    return b;
+  }
+
+  /**
+   * buildLink(baseUrl, name, date) -> full URL string.
+   * Throws on empty name, over-long name, or invalid date.
+   */
+  function buildLink(baseUrl, name, date) {
+    var n = cleanName(name);
+    if (!n) throw new Error('Name is empty');
+    if (n.length > MAX_NAME_LEN) throw new Error('Name is too long');
+    var parts = ['n=' + bytesToBase64Url(utf8Encode(n))];
+    if (date) {
+      if (!isValidDate(date)) throw new Error('Date must be YYYY-MM-DD');
+      parts.push('d=' + date);
+    }
+    return normalizeBase(baseUrl) + '#' + parts.join('&');
+  }
+
+  /**
+   * parseHash(hash) -> { name, date } or null when there is no usable name.
+   * Accepts '#n=...&d=...' or 'n=...&d=...'. Never throws.
+   */
+  function parseHash(hash) {
+    var h = String(hash || '').replace(/^#/, '');
+    if (!h) return null;
+    var params = {};
+    h.split('&').forEach(function (kv) {
+      var i = kv.indexOf('=');
+      if (i > 0) params[kv.slice(0, i)] = kv.slice(i + 1);
+    });
+    if (!params.n) return null;
+    var name;
+    try {
+      name = cleanName(utf8Decode(base64UrlToBytes(params.n)));
+    } catch (e) {
+      return null;
+    }
+    if (!name || name.length > MAX_NAME_LEN) return null;
+    var date = params.d && isValidDate(params.d) ? params.d : '';
+    return { name: name, date: date };
+  }
+
+  var api = {
+    buildLink: buildLink,
+    parseHash: parseHash,
+    cleanName: cleanName,
+    isValidDate: isValidDate,
+    normalizeBase: normalizeBase,
+    MAX_NAME_LEN: MAX_NAME_LEN
+  };
+
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.CertLink = api;
+})(typeof window !== 'undefined' ? window : typeof globalThis !== 'undefined' ? globalThis : this);
