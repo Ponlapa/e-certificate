@@ -338,11 +338,17 @@ async function startCamera() {
     toast('เปิดกล้องไม่ได้ (ยังไม่อนุญาต?) — แสดงพื้นหลังแทน');
   }
 }
-function stopCamera() {
-  if (stream) stream.getTracks().forEach((tr) => tr.stop());
-  stream = null;
-  video.srcObject = null;
-  setCam(false);
+function streamLive() {
+  return !!stream && stream.getVideoTracks().some((tr) => tr.readyState === 'live');
+}
+// AR button: hide/show the running camera instead of stopping and re-requesting it.
+// Re-attaching a new stream made iOS Safari draw the video small (user bug 2026-12-12).
+function toggleCamera() {
+  if (!streamLive()) { startCamera(); return; }
+  const on = !camOn;
+  stream.getVideoTracks().forEach((tr) => { tr.enabled = on; });
+  if (on) video.play().catch(() => {});
+  setCam(on);
 }
 
 // ---------------------------------------------------------------- capture & save
@@ -425,7 +431,7 @@ $('btnStartNoCam').addEventListener('click', () => {
   enableGyro();
 });
 $('btnDemo').addEventListener('click', () => { demo = true; paintPanel(); showStart(); });
-$('btnAR').addEventListener('click', () => { camOn ? stopCamera() : startCamera(); });
+$('btnAR').addEventListener('click', toggleCamera);
 $('btnShot').addEventListener('click', () => openPreview(snapshot(true), 'photo'));
 $('btnFull').addEventListener('click', () => openPreview(snapshot(false), 'full'));
 $('btnSave').addEventListener('click', savePending);
