@@ -7,10 +7,10 @@ window.CERT_CONFIG = {
   dateLabel: 'อบรมเมื่อ',
   // Used when the link carries no date (d=...).
   defaultDate: '2026-12-18',
-  // Photo inside the hologram frame. After the event: put the photo at
-  // web/assets/event-photo.jpg and set this to 'assets/event-photo.jpg'.
-  // '' = draw a placeholder.
-  eventPhoto: '',
+  // Photo inside the hologram frame, uploaded from the admin page ("อัปโหลดขึ้นเว็บ")
+  // straight to the repo (it is NOT in web/). Missing file = placeholder is drawn.
+  // '' = always draw the placeholder.
+  eventPhoto: 'assets/event-photo.jpg',
   // Company logo at the top of the certificate (background cut by tools/cut_logo.py).
   logoImage: 'assets/logo.png',
   // true = logo on a white plate (readable on the dark panel); false = logo straight on the panel.

@@ -1,9 +1,9 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js?v=20261216-0801';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js?v=20261216-1557';
 
 // stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
-const APP_VERSION = '20261216-0801';
+const APP_VERSION = '20261216-1557';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);
@@ -248,9 +248,15 @@ function loadPanelImage(src, done) {
   if (!src) return;
   const img = new Image();
   img.onload = () => { done(img); paintPanel(); };
+  img.onerror = () => {};            // no photo uploaded yet → keep the placeholder
   img.src = src;
 }
-loadPanelImage(CFG.eventPhoto, (img) => { eventPhoto = img; });
+// The event photo is replaced from the admin page without a new web version, so its URL
+// changes every 5 minutes to get past phone/browser caches.
+if (CFG.eventPhoto) {
+  const sep = CFG.eventPhoto.includes('?') ? '&' : '?';
+  loadPanelImage(CFG.eventPhoto + sep + 't=' + Math.floor(Date.now() / 300000), (img) => { eventPhoto = img; });
+}
 loadPanelImage(CFG.logoImage, (img) => { logoImg = img; });
 
 // ---------------------------------------------------------------- view control (auto orbit + drag/pinch + gyro)
@@ -620,7 +626,7 @@ function sceneBounds() {
   pts.forEach((p) => { p.project(camera); maxX = Math.max(maxX, Math.abs(p.x)); maxY = Math.max(maxY, Math.abs(p.y)); });
   return { maxX: +maxX.toFixed(3), maxY: +maxY.toFixed(3) };
 }
-window.__ecertDebug = { camera, view, look, gyro, bounds: sceneBounds, get autoW() { return autoW; } };
+window.__ecertDebug = { camera, view, look, gyro, bounds: sceneBounds, get autoW() { return autoW; }, get photo() { return !!eventPhoto; } };
 
 // test hook (headless screenshots): ?auto=1 skips the start card
 if (/[?&]auto=1/.test(location.search)) { $('start').hidden = true; $('nodata').hidden = true; }
