@@ -52,7 +52,7 @@ export function thaiDate(iso) {
 }
 
 /** Hologram certificate panel. photo may be null (placeholder drawn). */
-export function drawPanel(canvas, { heading, course, label, name, dateLabel, date, photo }) {
+export function drawPanel(canvas, { heading, course, label, name, nameEn, dateLabel, date, photo, logo, logoPlate, trainers }) {
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, W, H);
@@ -100,38 +100,66 @@ export function drawPanel(canvas, { heading, course, label, name, dateLabel, dat
   ctx.textBaseline = 'alphabetic';
   const maxW = W - 2 * m - 90;
 
+  // logo
+  if (logo && logo.naturalWidth) {
+    const lh = 50, lw = logo.naturalWidth * lh / logo.naturalHeight, lx = (W - lw) / 2, ly = 66;
+    if (logoPlate) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.shadowColor = 'rgba(95,225,255,.6)'; ctx.shadowBlur = 14;
+      ctx.beginPath(); ctx.roundRect(lx - 22, ly - 12, lw + 44, lh + 24, 14); ctx.fill();
+      ctx.restore();
+    }
+    ctx.drawImage(logo, lx, ly, lw, lh);
+  }
+
   // heading
-  fitFont(ctx, heading, 800, 64, 30, maxW);
-  const hg = ctx.createLinearGradient(0, 70, 0, 130);
+  fitFont(ctx, heading, 800, 60, 30, maxW);
+  const hg = ctx.createLinearGradient(0, 120, 0, 180);
   hg.addColorStop(0, '#c9fbff');
   hg.addColorStop(1, '#4fcfff');
   ctx.save();
   ctx.fillStyle = hg; ctx.shadowColor = CYAN; ctx.shadowBlur = 18;
-  ctx.fillText(heading, W / 2, 128);
+  ctx.fillText(heading, W / 2, 182);
   ctx.restore();
 
   // course
   ctx.fillStyle = '#ffffff';
-  fitFont(ctx, course, 800, 42, 22, maxW);
-  ctx.fillText(course, W / 2, 186);
+  fitFont(ctx, course, 800, 40, 22, maxW);
+  ctx.fillText(course, W / 2, 234);
 
-  // recipient
-  const who = `${label}: ${name}`;
-  fitFont(ctx, who, 600, 40, 20, maxW);
+  // recipient: label, Thai name, English name
+  ctx.fillStyle = '#a9dcf5';
+  fitFont(ctx, label, 500, 26, 16, maxW);
+  ctx.fillText(label, W / 2, 280);
   ctx.save();
   ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(95,225,255,.8)'; ctx.shadowBlur = 10;
-  ctx.fillText(who, W / 2, 246);
+  fitFont(ctx, name, 700, 46, 22, maxW);
+  ctx.fillText(name, W / 2, 330);
+  if (nameEn) {
+    fitFont(ctx, nameEn, 600, 34, 18, maxW);
+    ctx.fillText(nameEn, W / 2, 374);
+  }
   ctx.restore();
 
   // date
   if (date) {
     ctx.fillStyle = '#a9dcf5';
-    fitFont(ctx, `${dateLabel} ${date}`, 400, 28, 16, maxW);
-    ctx.fillText(`${dateLabel} ${date}`, W / 2, 292);
+    fitFont(ctx, `${dateLabel} ${date}`, 400, 26, 16, maxW);
+    ctx.fillText(`${dateLabel} ${date}`, W / 2, 414);
+  }
+
+  // trainers (under the photo)
+  if (trainers) {
+    ctx.save();
+    ctx.fillStyle = '#d8f6ff'; ctx.shadowColor = 'rgba(95,225,255,.6)'; ctx.shadowBlur = 8;
+    fitFont(ctx, trainers, 600, 28, 16, maxW);
+    ctx.fillText(trainers, W / 2, 800);
+    ctx.restore();
   }
 
   // photo
-  const pw = 560, ph = 315, px = (W - pw) / 2, py = 320;
+  const pw = 560, ph = 315, px = (W - pw) / 2, py = 440;
   ctx.save();
   ctx.beginPath(); ctx.rect(px, py, pw, ph); ctx.clip();
   if (photo && photo.naturalWidth) {

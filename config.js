@@ -11,6 +11,13 @@ window.CERT_CONFIG = {
   // web/assets/event-photo.jpg and set this to 'assets/event-photo.jpg'.
   // '' = draw a placeholder.
   eventPhoto: '',
+  // Company logo at the top of the certificate (background cut by tools/cut_logo.py).
+  logoImage: 'assets/logo.png',
+  // true = logo on a white plate (readable on the dark panel); false = logo straight on the panel.
+  logoPlate: true,
+  // Trainer line under the photo. [] = no line.
+  trainerLabel: 'Trainers',
+  trainers: ['Phuripak', 'Tanin', 'Ponlapa'],
   mascotImage: 'assets/mascot.png',
   // Optional 3D mascot (.glb). Leave '' to use the 2D mascot image.
   mascotModel: '',

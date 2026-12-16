@@ -3,7 +3,8 @@
  *
  * The recipient's data lives only in the URL fragment (#...), which browsers
  * never send to the web server, so the hosting side keeps no name list.
- *   https://host/path/#n=<base64url(UTF-8 name)>&d=YYYY-MM-DD
+ *   https://host/path/#n=<base64url(UTF-8 name)>&e=<base64url(English name)>&d=YYYY-MM-DD
+ * e= is optional (second name line on the certificate); links without it stay valid.
  *
  * Works as a browser global (window.CertLink), an ES-module side effect, and
  * a CommonJS module (Node tests).
@@ -58,14 +59,19 @@
   }
 
   /**
-   * buildLink(baseUrl, name, date) -> full URL string.
-   * Throws on empty name, over-long name, or invalid date.
+   * buildLink(baseUrl, name, date, nameEn) -> full URL string.
+   * nameEn (English name) is optional. Throws on empty name, over-long names, or invalid date.
    */
-  function buildLink(baseUrl, name, date) {
+  function buildLink(baseUrl, name, date, nameEn) {
     var n = cleanName(name);
     if (!n) throw new Error('Name is empty');
     if (n.length > MAX_NAME_LEN) throw new Error('Name is too long');
     var parts = ['n=' + bytesToBase64Url(utf8Encode(n))];
+    var e = cleanName(nameEn);
+    if (e) {
+      if (e.length > MAX_NAME_LEN) throw new Error('English name is too long');
+      parts.push('e=' + bytesToBase64Url(utf8Encode(e)));
+    }
     if (date) {
       if (!isValidDate(date)) throw new Error('Date must be YYYY-MM-DD');
       parts.push('d=' + date);
@@ -74,7 +80,8 @@
   }
 
   /**
-   * parseHash(hash) -> { name, date } or null when there is no usable name.
+   * parseHash(hash) -> { name, nameEn, date } or null when there is no usable name.
+   * A bad or over-long e= is dropped (nameEn ''), the Thai name still shows.
    * Accepts '#n=...&d=...' or 'n=...&d=...'. Never throws.
    */
   function parseHash(hash) {
@@ -93,8 +100,13 @@
       return null;
     }
     if (!name || name.length > MAX_NAME_LEN) return null;
+    var nameEn = '';
+    if (params.e) {
+      try { nameEn = cleanName(utf8Decode(base64UrlToBytes(params.e))); } catch (e) { nameEn = ''; }
+      if (nameEn.length > MAX_NAME_LEN) nameEn = '';
+    }
     var date = params.d && isValidDate(params.d) ? params.d : '';
-    return { name: name, date: date };
+    return { name: name, nameEn: nameEn, date: date };
   }
 
   var api = {

@@ -1,9 +1,9 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js?v=20261212-1642';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js?v=20261215-1646';
 
 // stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
-const APP_VERSION = '20261212-1642';
+const APP_VERSION = '20261215-1646';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);
@@ -34,8 +34,8 @@ const MOTION = {
 let cert = window.CertLink.parseHash(location.hash);
 let demo = false;
 function recipient() {
-  if (cert) return { name: cert.name, date: cert.date || CFG.defaultDate };
-  return { name: 'ตัวอย่าง ชื่อ-นามสกุล', date: CFG.defaultDate };
+  if (cert) return { name: cert.name, nameEn: cert.nameEn || '', date: cert.date || CFG.defaultDate };
+  return { name: 'ตัวอย่าง ชื่อ-นามสกุล', nameEn: 'Sample Name', date: CFG.defaultDate };
 }
 
 document.title = CFG.pageTitle;
@@ -68,11 +68,11 @@ function fitCamTex() {
 video.addEventListener('loadedmetadata', fitCamTex);
 video.addEventListener('resize', fitCamTex);
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
-// Fit box: platform bottom (~-1.0 after camera tilt) to panel top (~6.4).
-const TARGET = new THREE.Vector3(0, 2.75, 0);
+// Fit box: platform bottom (~-1.0 after camera tilt) to panel top (~7.1; panel 1024x860 since 2026-12-15).
+const TARGET = new THREE.Vector3(0, 3.1, 0);
 // Fit box (world units) kept fully on screen at zoom 1, incl. orbs at any orbit point and the
 // gyro tilt. Tuned with tests/ui-check.js "scene stays on screen" (bounds() <= 1).
-const SCENE_W = 6.2, SCENE_H = 9.4, ELEV = THREE.MathUtils.degToRad(14);
+const SCENE_W = 6.2, SCENE_H = 10.1, ELEV = THREE.MathUtils.degToRad(14);
 let baseDist = 12;
 
 scene.add(new THREE.HemisphereLight(0xaee6ff, 0x0a1430, 1.4));
@@ -210,20 +210,22 @@ const orbs = CFG.tools.map((label, i) => {
 });
 
 // ---------------------------------------------------------------- certificate panel
-const panelCanvas = makeCanvas(1024, 700);
+// canvas 1024 x 860: logo, heading, course, label, Thai + English name, date, photo, trainers
+const PANEL_PX_W = 1024, PANEL_PX_H = 860;
+const panelCanvas = makeCanvas(PANEL_PX_W, PANEL_PX_H);
 const panelTex = canvasTexture(panelCanvas);
-const PANEL_W = 4.3;
+const PANEL_W = 4.3, PANEL_H = PANEL_W * PANEL_PX_H / PANEL_PX_W;
 const panel = new THREE.Mesh(
-  new THREE.PlaneGeometry(PANEL_W, PANEL_W * 700 / 1024),
+  new THREE.PlaneGeometry(PANEL_W, PANEL_H),
   new THREE.MeshBasicMaterial({ map: panelTex, transparent: true, depthWrite: false, side: THREE.DoubleSide })
 );
 panel.userData.billboard = true;
-const PANEL_Y = PAD_TOP + MASCOT_H + 0.25 + (PANEL_W * 700 / 1024) / 2;
+const PANEL_Y = PAD_TOP + MASCOT_H + 0.25 + PANEL_H / 2;
 panel.position.y = PANEL_Y;
 panel.renderOrder = 2;
 scene.add(panel);
 
-let eventPhoto = null;
+let eventPhoto = null, logoImg = null;
 function paintPanel() {
   const r = recipient();
   drawPanel(panelCanvas, {
@@ -231,18 +233,25 @@ function paintPanel() {
     course: CFG.courseTitle,
     label: CFG.recipientLabel,
     name: r.name,
+    nameEn: r.nameEn,
     dateLabel: CFG.dateLabel,
     date: thaiDate(r.date),
-    photo: eventPhoto
+    photo: eventPhoto,
+    logo: logoImg,
+    logoPlate: CFG.logoPlate !== false,
+    trainers: CFG.trainers && CFG.trainers.length ? `${CFG.trainerLabel || 'Trainers'}: ${CFG.trainers.join(' · ')}` : ''
   });
   panelTex.needsUpdate = true;
 }
 paintPanel();
-if (CFG.eventPhoto) {
+function loadPanelImage(src, done) {
+  if (!src) return;
   const img = new Image();
-  img.onload = () => { eventPhoto = img; paintPanel(); };
-  img.src = CFG.eventPhoto;
+  img.onload = () => { done(img); paintPanel(); };
+  img.src = src;
 }
+loadPanelImage(CFG.eventPhoto, (img) => { eventPhoto = img; });
+loadPanelImage(CFG.logoImage, (img) => { logoImg = img; });
 
 // ---------------------------------------------------------------- view control (auto orbit + drag/pinch + gyro)
 const look = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0 };
@@ -589,7 +598,7 @@ if (/[?&]debug=1/.test(location.search)) {
 function sceneBounds() {
   camera.updateMatrixWorld();
   const pts = [];
-  const hw = PANEL_W / 2, hh = (PANEL_W * 700 / 1024) / 2;
+  const hw = PANEL_W / 2, hh = PANEL_H / 2;
   [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]].forEach(([x, y]) => pts.push(panel.localToWorld(new THREE.Vector3(x, y, 0))));
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
