@@ -1,9 +1,9 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js?v=20261215-1646';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js?v=20261216-0801';
 
 // stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
-const APP_VERSION = '20261215-1646';
+const APP_VERSION = '20261216-0801';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);

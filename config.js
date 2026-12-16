@@ -17,7 +17,7 @@ window.CERT_CONFIG = {
   logoPlate: true,
   // Trainer line under the photo. [] = no line.
   trainerLabel: 'Trainers',
-  trainers: ['Phuripak', 'Tanin', 'Ponlapa'],
+  trainers: ['Phuriphak Panitchob', 'Tanin Thongdee', 'Ponlapa Yothinratanakumton'],
   mascotImage: 'assets/mascot.png',
   // Optional 3D mascot (.glb). Leave '' to use the 2D mascot image.
   mascotModel: '',
