@@ -1,9 +1,9 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes, selfieLayout, drawSelfieStatic, drawSelfieMascot } from './art.js?v=20261217-1548';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes, selfieLayout, drawSelfieStatic, drawSelfieSign, drawSelfieMascot } from './art.js?v=20261217-1636';
 
 // stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
-const APP_VERSION = '20261217-1548';
+const APP_VERSION = '20261217-1636';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);
@@ -507,6 +507,7 @@ function toggleCamera() {
 const frameCanvas = $('frame');
 const fctx = frameCanvas.getContext('2d');
 const frameStatic = makeCanvas(2, 2);
+const frameSign = makeCanvas(2, 2);          // floating name sign, moved up/down each frame
 var frameLayout = null, frameDirty = true;   // var: resize()/paintPanel() run before this block
 let selfieBoxes = [];
 const mascotImg = new Image();
@@ -516,9 +517,11 @@ function sizeFrame() {
   const W = glCanvas.width, H = glCanvas.height;           // same pixels as WebGL → snapshot stacks them
   if (frameCanvas.width !== W || frameCanvas.height !== H) {
     frameCanvas.width = W; frameCanvas.height = H; frameStatic.width = W; frameStatic.height = H;
+    frameSign.width = W; frameSign.height = H;
   }
   // keep the name box above the on-screen buttons (mode switch row)
-  const uiCss = Math.max(0, window.innerHeight - $('modebar').getBoundingClientRect().top + 10);
+  const uiTop = Math.min($('modebar').getBoundingClientRect().top, $('btnShot').getBoundingClientRect().top);
+  const uiCss = Math.max(0, window.innerHeight - uiTop + 10);
   frameLayout = selfieLayout(W, H, uiCss * W / window.innerWidth);
   frameDirty = true;
 }
@@ -526,14 +529,17 @@ function drawFrame(t, ctx) {
   if (!frameLayout) sizeFrame();
   if (frameDirty) {
     const r = recipient();
-    selfieBoxes = drawSelfieStatic(frameStatic, frameLayout, {
-      logo: logoImg, heading: CFG.heading, label: CFG.recipientLabel, name: r.name, nameEn: r.nameEn,
-      course: CFG.courseTitle, date: thaiDate(r.date)
-    });
+    const d = {
+      logo: logoImg, heading: CFG.heading, course: CFG.courseTitle, label: CFG.recipientLabel,
+      name: r.name, nameEn: r.nameEn, dateLabel: CFG.dateLabel, date: thaiDate(r.date),
+      trainers: CFG.trainers && CFG.trainers.length ? `${CFG.trainerLabel || 'Trainers'}: ${CFG.trainers.join(' · ')}` : ''
+    };
+    selfieBoxes = drawSelfieStatic(frameStatic, frameLayout, d).concat(drawSelfieSign(frameSign, frameLayout, d));
     frameDirty = false;
   }
   if (ctx === fctx) fctx.clearRect(0, 0, frameCanvas.width, frameCanvas.height);
   ctx.drawImage(frameStatic, 0, 0);
+  ctx.drawImage(frameSign, 0, Math.sin(t * 1.1) * frameLayout.u * 0.6);   // the sign hovers
   drawSelfieMascot(ctx, frameLayout, { orbs: orbCanvases, mascot: mascotImg }, t);
 }
 

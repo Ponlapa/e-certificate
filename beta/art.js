@@ -393,16 +393,12 @@ export function drawOrb(canvas, label) {
 export function selfieLayout(W, H, uiBottom) {
   const land = W > H, u = Math.min(W, H) / 100, m = 2.5 * u;
   const bottom = H - Math.max(uiBottom, m + 2 * u);
-  const L = { land, u, m, W, H, bottom, logoY: m + 3 * u, logoH: 6.5 * u, headY: m + 17 * u };
-  if (!land) {
-    const bh = 22 * u;
-    L.box = { x: m + 4 * u, y: bottom - bh, w: W - 2 * m - 8 * u, h: bh };
-    L.mascot = { cx: W - m - 20 * u, by: L.box.y - 1.5 * u, h: 30 * u };
-  } else {
-    const bh = 24 * u;
-    L.box = { x: m + 4 * u, y: bottom - bh, w: Math.min(W * 0.42, 72 * u), h: bh };
-    L.mascot = { cx: W - m - 22 * u, by: bottom, h: 34 * u };
-  }
+  const L = { land, u, m, W, H, bottom, logoY: m + 3 * u, logoH: 6.5 * u, headY: m + 17 * u, courseY: m + 22.5 * u };
+  // floating name sign: horizontal, centred at the bottom (user 2026-12-17), both orientations
+  const sh = 28 * u, sw = land ? Math.min(W * 0.5, 112 * u) : W - 2 * m - 8 * u;
+  L.sign = { x: (W - sw) / 2, y: bottom - sh - 1.5 * u, w: sw, h: sh };
+  L.mascot = land ? { cx: W - m - 22 * u, by: bottom, h: 34 * u }
+    : { cx: W - m - 20 * u, by: L.sign.y - 2.5 * u, h: 30 * u };
   return L;
 }
 
@@ -441,26 +437,67 @@ export function drawSelfieStatic(canvas, L, d) {
     ctx.restore();
     ctx.drawImage(d.logo, lx, ly, lw, lh);
   }
-  // heading
+  // heading + course (as on the hologram certificate)
+  const topW = W - 2 * m - 16 * u;
   ctx.save();
   ctx.shadowColor = CYAN; ctx.shadowBlur = 2 * u;
-  drawLine(ctx, d.heading, 800, 5.4 * u, 2.6 * u, W - 2 * m - 16 * u, W / 2, L.headY, '#c9fbff');
+  drawLine(ctx, d.heading, 800, 5.4 * u, 2.6 * u, topW, W / 2, L.headY, '#c9fbff');
   ctx.restore();
-  // name box
-  const b = L.box;
   ctx.save();
-  ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 2.2 * u);
-  ctx.fillStyle = 'rgba(6,22,48,.72)'; ctx.fill();
-  glowStroke(ctx, 'rgba(95,225,255,.85)', 0.35 * u, 1.6 * u);
+  ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 1.2 * u;
+  drawLine(ctx, d.course, 800, 3.6 * u, 2 * u, topW, W / 2, L.courseY, '#ffffff');
   ctx.restore();
-  const cx = b.x + b.w / 2, mw = b.w - 5 * u;
-  drawLine(ctx, d.label, 500, 2.7 * u, 1.6 * u, mw, cx, b.y + 4.6 * u, '#a9dcf5');
+  return textBoxes.slice();
+}
+
+/**
+ * Floating name sign (drawn once into its own full-size canvas, moved up/down per frame):
+ * label, Thai name, English name, date, trainers — the details of the hologram certificate.
+ */
+export function drawSelfieSign(canvas, L, d) {
+  const ctx = canvas.getContext('2d');
+  const { u } = L, s = L.sign;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  textBoxes.length = 0;
+  const c = 3.2 * u;
+  // soft light under the sign (it hovers)
+  ctx.save();
+  const lg = ctx.createRadialGradient(s.x + s.w / 2, s.y + s.h + 1.4 * u, 0, s.x + s.w / 2, s.y + s.h + 1.4 * u, s.w * 0.45);
+  lg.addColorStop(0, 'rgba(95,225,255,.35)'); lg.addColorStop(1, 'rgba(95,225,255,0)');
+  ctx.fillStyle = lg;
+  ctx.beginPath(); ctx.ellipse(s.x + s.w / 2, s.y + s.h + 1.4 * u, s.w * 0.45, 1.6 * u, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // body like the hologram panel
+  chamferPath(ctx, s.x, s.y, s.w, s.h, c);
+  const g = ctx.createLinearGradient(0, s.y, 0, s.y + s.h);
+  g.addColorStop(0, 'rgba(18, 70, 120, 0.84)'); g.addColorStop(1, 'rgba(8, 34, 70, 0.88)');
+  ctx.fillStyle = g; ctx.fill();
+  glowStroke(ctx, CYAN, 0.45 * u, 2.2 * u);
+  chamferPath(ctx, s.x + 1 * u, s.y + 1 * u, s.w - 2 * u, s.h - 2 * u, c - 0.6 * u);
+  glowStroke(ctx, 'rgba(140,230,255,.45)', 0.18 * u, 0);
+  ctx.save();
+  ctx.strokeStyle = '#9ef3ff'; ctx.lineWidth = 0.6 * u; ctx.lineCap = 'round'; ctx.shadowColor = CYAN; ctx.shadowBlur = 1.4 * u;
+  const k = 4 * u;
+  [[s.x, s.y + c + k, s.x, s.y + c, s.x + c, s.y, s.x + c + k, s.y],
+   [s.x + s.w, s.y + c + k, s.x + s.w, s.y + c, s.x + s.w - c, s.y, s.x + s.w - c - k, s.y],
+   [s.x, s.y + s.h - c - k, s.x, s.y + s.h - c, s.x + c, s.y + s.h, s.x + c + k, s.y + s.h],
+   [s.x + s.w, s.y + s.h - c - k, s.x + s.w, s.y + s.h - c, s.x + s.w - c, s.y + s.h, s.x + s.w - c - k, s.y + s.h]]
+    .forEach((p) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[2], p[3]); ctx.lineTo(p[4], p[5]); ctx.lineTo(p[6], p[7]); ctx.stroke(); });
+  ctx.restore();
+  const cx = s.x + s.w / 2, mw = s.w - 6 * u;
+  drawLine(ctx, d.label, 500, 2.6 * u, 1.6 * u, mw, cx, s.y + 4.8 * u, '#a9dcf5');
   ctx.save();
   ctx.shadowColor = 'rgba(95,225,255,.8)'; ctx.shadowBlur = 1.2 * u;
-  drawLine(ctx, d.name, 700, 5.2 * u, 2.4 * u, mw, cx, b.y + 10.6 * u, '#ffffff');
-  if (d.nameEn) drawLine(ctx, d.nameEn, 600, 3.6 * u, 1.8 * u, mw, cx, b.y + 15 * u, '#ffffff');
+  drawLine(ctx, d.name, 700, 5.2 * u, 2.4 * u, mw, cx, s.y + 10.6 * u, '#ffffff');
+  if (d.nameEn) drawLine(ctx, d.nameEn, 600, 3.6 * u, 1.8 * u, mw, cx, s.y + 15.2 * u, '#ffffff');
   ctx.restore();
-  drawLine(ctx, [d.course, d.date].filter(Boolean).join('  ·  '), 600, 2.6 * u, 1.5 * u, mw, cx, b.y + b.h - 2.6 * u, '#9ef3ff');
+  if (d.date) drawLine(ctx, `${d.dateLabel} ${d.date}`, 400, 2.7 * u, 1.6 * u, mw, cx, s.y + 19.8 * u, '#a9dcf5');
+  if (d.trainers) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(95,225,255,.6)'; ctx.shadowBlur = 0.8 * u;
+    drawLine(ctx, d.trainers, 600, 2.3 * u, 1.3 * u, mw, cx, s.y + 24.6 * u, '#d8f6ff');
+    ctx.restore();
+  }
   return textBoxes.slice();
 }
 

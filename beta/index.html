@@ -70,6 +70,11 @@
     display: flex; justify-content: center; align-items: center; gap: 12px; pointer-events: none;
   }
   .modebar > * { pointer-events: auto; }
+  /* landscape: the screen is short → put the switch in the shutter row (right side), so the
+     selfie name sign can sit low and centred */
+  @media (orientation: landscape) {
+    .modebar { left: auto; right: 84px; bottom: calc(env(safe-area-inset-bottom) + 35px); }
+  }
   .seg { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.25);
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .seg button { padding: 7px 14px; border: 0; border-radius: 999px; background: transparent; color: #dfeaf5; font: 600 13px var(--font); cursor: pointer; }
@@ -177,8 +182,8 @@
 
   <div class="ver" id="ver"></div>
 
-  <script src="config.js?v=20261217-1548"></script>
-  <script src="certlink.js?v=20261217-1548"></script>
-  <script type="module" src="app.js?v=20261217-1548"></script>
+  <script src="config.js?v=20261217-1636"></script>
+  <script src="certlink.js?v=20261217-1636"></script>
+  <script type="module" src="app.js?v=20261217-1636"></script>
 </body>
 </html>
