@@ -7,9 +7,11 @@ window.CERT_CONFIG = {
   dateLabel: 'อบรมเมื่อ',
   // Used when the link carries no date (d=...).
   defaultDate: '2026-12-18',
-  // Photo inside the hologram frame, uploaded from the admin page ("อัปโหลดขึ้นเว็บ")
-  // straight to the repo (it is NOT in web/). Missing file = placeholder is drawn.
-  // '' = always draw the placeholder.
+  // Photo inside the hologram frame, uploaded per training round from the admin page
+  // ("อัปโหลดขึ้นเว็บ") straight to the repo (NOT in web/): <roundPhotoDir><YYYY-MM-DD-r>.jpg,
+  // picked by d= + r= in the link. Missing file = placeholder is drawn.
+  roundPhotoDir: 'assets/rounds/',
+  // Used only by links without a round (and the demo page). '' = placeholder.
   eventPhoto: 'assets/event-photo.jpg',
   // Company logo at the top of the certificate (background cut by tools/cut_logo.py).
   logoImage: 'assets/logo.png',

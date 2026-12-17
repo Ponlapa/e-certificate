@@ -3,8 +3,10 @@
  *
  * The recipient's data lives only in the URL fragment (#...), which browsers
  * never send to the web server, so the hosting side keeps no name list.
- *   https://host/path/#n=<base64url(UTF-8 name)>&e=<base64url(English name)>&d=YYYY-MM-DD
+ *   https://host/path/#n=<base64url(UTF-8 name)>&e=<base64url(English name)>&d=YYYY-MM-DD&r=<round no>
  * e= is optional (second name line on the certificate); links without it stay valid.
+ * r= (1–99, needs d=) is the training round of that day: round id = "YYYY-MM-DD-r",
+ * which picks the round's event photo (assets/rounds/<id>.jpg).
  *
  * Works as a browser global (window.CertLink), an ES-module side effect, and
  * a CommonJS module (Node tests).
@@ -58,11 +60,24 @@
     return b;
   }
 
+  /** Round number 1–99 as a string ('' when not valid). */
+  function cleanRound(r) {
+    var s = String(r === null || r === undefined ? '' : r).trim();
+    return /^[1-9]\d?$/.test(s) ? s : '';
+  }
+
+  /** roundId('2026-12-18', 2) -> '2026-12-18-2'; '' when date or round is missing/invalid. */
+  function roundId(date, round) {
+    var r = cleanRound(round);
+    return date && isValidDate(date) && r ? date + '-' + r : '';
+  }
+
   /**
-   * buildLink(baseUrl, name, date, nameEn) -> full URL string.
-   * nameEn (English name) is optional. Throws on empty name, over-long names, or invalid date.
+   * buildLink(baseUrl, name, date, nameEn, round) -> full URL string.
+   * nameEn (English name) and round are optional; a round needs a date.
+   * Throws on empty name, over-long names, invalid date or invalid round.
    */
-  function buildLink(baseUrl, name, date, nameEn) {
+  function buildLink(baseUrl, name, date, nameEn, round) {
     var n = cleanName(name);
     if (!n) throw new Error('Name is empty');
     if (n.length > MAX_NAME_LEN) throw new Error('Name is too long');
@@ -76,11 +91,18 @@
       if (!isValidDate(date)) throw new Error('Date must be YYYY-MM-DD');
       parts.push('d=' + date);
     }
+    if (round !== undefined && round !== null && String(round).trim() !== '') {
+      var r = cleanRound(round);
+      if (!r) throw new Error('Round must be 1-99');
+      if (!date) throw new Error('Round needs a date');
+      parts.push('r=' + r);
+    }
     return normalizeBase(baseUrl) + '#' + parts.join('&');
   }
 
   /**
-   * parseHash(hash) -> { name, nameEn, date } or null when there is no usable name.
+   * parseHash(hash) -> { name, nameEn, date, round } or null when there is no usable name.
+   * round is '' when missing, invalid, or without a valid date.
    * A bad or over-long e= is dropped (nameEn ''), the Thai name still shows.
    * Accepts '#n=...&d=...' or 'n=...&d=...'. Never throws.
    */
@@ -106,12 +128,15 @@
       if (nameEn.length > MAX_NAME_LEN) nameEn = '';
     }
     var date = params.d && isValidDate(params.d) ? params.d : '';
-    return { name: name, nameEn: nameEn, date: date };
+    var round = date ? cleanRound(params.r) : '';
+    return { name: name, nameEn: nameEn, date: date, round: round };
   }
 
   var api = {
     buildLink: buildLink,
     parseHash: parseHash,
+    roundId: roundId,
+    cleanRound: cleanRound,
     cleanName: cleanName,
     isValidDate: isValidDate,
     normalizeBase: normalizeBase,

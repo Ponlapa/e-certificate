@@ -1,9 +1,9 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js?v=20261216-1557';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate } from './art.js?v=20261217-0820';
 
 // stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
-const APP_VERSION = '20261216-1557';
+const APP_VERSION = '20261217-0820';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);
@@ -251,12 +251,27 @@ function loadPanelImage(src, done) {
   img.onerror = () => {};            // no photo uploaded yet → keep the placeholder
   img.src = src;
 }
-// The event photo is replaced from the admin page without a new web version, so its URL
-// changes every 5 minutes to get past phone/browser caches.
-if (CFG.eventPhoto) {
-  const sep = CFG.eventPhoto.includes('?') ? '&' : '?';
-  loadPanelImage(CFG.eventPhoto + sep + 't=' + Math.floor(Date.now() / 300000), (img) => { eventPhoto = img; });
+// Each training round has its own photo (assets/rounds/<YYYY-MM-DD-r>.jpg), picked by d= + r=
+// in the link; a link without a round (or the demo) uses CFG.eventPhoto. Photos are uploaded
+// from the admin page without a new web version, so the URL changes every 5 minutes to get past
+// phone/browser caches. Missing file = placeholder.
+let photoSrc = null;
+function photoPath() {
+  const id = cert ? window.CertLink.roundId(cert.date, cert.round) : '';
+  if (id && CFG.roundPhotoDir) return CFG.roundPhotoDir + id + '.jpg';
+  return CFG.eventPhoto || '';
 }
+function loadEventPhoto() {
+  const p = photoPath();
+  if (p === photoSrc) return;
+  photoSrc = p;
+  eventPhoto = null;
+  paintPanel();
+  if (!p) return;
+  const sep = p.includes('?') ? '&' : '?';
+  loadPanelImage(p + sep + 't=' + Math.floor(Date.now() / 300000), (img) => { if (photoSrc === p) eventPhoto = img; });
+}
+loadEventPhoto();
 loadPanelImage(CFG.logoImage, (img) => { logoImg = img; });
 
 // ---------------------------------------------------------------- view control (auto orbit + drag/pinch + gyro)
@@ -559,6 +574,7 @@ $('btnSave').addEventListener('click', savePending);
 $('btnClose').addEventListener('click', () => { $('preview').hidden = true; });
 window.addEventListener('hashchange', () => {
   cert = window.CertLink.parseHash(location.hash);
+  loadEventPhoto();
   paintPanel();
   showStart();
 });
@@ -626,7 +642,7 @@ function sceneBounds() {
   pts.forEach((p) => { p.project(camera); maxX = Math.max(maxX, Math.abs(p.x)); maxY = Math.max(maxY, Math.abs(p.y)); });
   return { maxX: +maxX.toFixed(3), maxY: +maxY.toFixed(3) };
 }
-window.__ecertDebug = { camera, view, look, gyro, bounds: sceneBounds, get autoW() { return autoW; }, get photo() { return !!eventPhoto; } };
+window.__ecertDebug = { camera, view, look, gyro, bounds: sceneBounds, get autoW() { return autoW; }, get photo() { return !!eventPhoto; }, get photoSrc() { return photoSrc; } };
 
 // test hook (headless screenshots): ?auto=1 skips the start card
 if (/[?&]auto=1/.test(location.search)) { $('start').hidden = true; $('nodata').hidden = true; }
