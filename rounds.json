@@ -1,14 +1,3 @@
 {
-  "rounds": [
-    {
-      "id": "2026-12-16-9",
-      "date": "2026-12-16",
-      "no": 9,
-      "file": "dummy-names_AR (1)",
-      "count": 12,
-      "xlsxAt": "2026-12-17 13:28",
-      "photo": true,
-      "photoAt": "2026-12-17 13:28"
-    }
-  ]
+  "rounds": []
 }
