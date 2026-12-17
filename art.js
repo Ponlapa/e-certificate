@@ -41,6 +41,37 @@ function fitFont(ctx, text, weight, maxPx, minPx, maxWidth) {
   return px;
 }
 
+// Draw one centred line that can never leave the panel, even when the browser measures or
+// centres Thai/mixed text wrongly (iPhone 15 Pro Max put the name off-centre and past the edge,
+// 2026-12-17): draw it left-aligned on a scratch canvas, find the real inked columns from the
+// pixels, then copy that strip centred on cx and shrunk to fit maxW. Shadow/glow of ctx applies.
+let scratch = null;
+export const textBoxes = [];        // [{ text, x0, x1 }] of the last drawPanel (tests)
+function drawLine(ctx, text, weight, maxPx, minPx, maxW, cx, baseY, fill) {
+  if (!text) return;
+  let px = fitFont(ctx, text, weight, maxPx, minPx, maxW);
+  const font = `${weight} ${px}px ${FONT}`;
+  const est = Math.ceil(ctx.measureText(text).width);
+  const pad = Math.ceil(px * 0.6);
+  const w = Math.min(8192, Math.max(64, est * 2 + pad * 2 + 200)), h = Math.ceil(px * 1.9);
+  if (!scratch) scratch = document.createElement('canvas');
+  scratch.width = w; scratch.height = h;
+  const s = scratch.getContext('2d', { willReadFrequently: true });
+  s.clearRect(0, 0, w, h);
+  s.font = font; s.textAlign = 'left'; s.textBaseline = 'alphabetic'; s.fillStyle = fill;
+  const base = Math.round(px * 1.35);
+  s.fillText(text, pad, base);
+  const data = s.getImageData(0, 0, w, h).data;
+  let x0 = -1, x1 = -1;
+  for (let x = 0; x < w && x0 < 0; x++) for (let y = 0; y < h; y++) if (data[(y * w + x) * 4 + 3] > 8) { x0 = x; break; }
+  for (let x = w - 1; x >= 0 && x1 < 0; x--) for (let y = 0; y < h; y++) if (data[(y * w + x) * 4 + 3] > 8) { x1 = x + 1; break; }
+  if (x0 < 0) return;                                         // nothing drawn (font missing glyphs)
+  const ink = x1 - x0, k = Math.min(1, maxW / ink);
+  const dw = ink * k, dh = h * k;
+  ctx.drawImage(scratch, x0, 0, ink, h, cx - dw / 2, baseY - base * k, dw, dh);
+  textBoxes.push({ text, x0: cx - dw / 2, x1: cx + dw / 2 });
+}
+
 export function thaiDate(iso) {
   if (!iso) return '';
   const d = new Date(iso + 'T00:00:00');
@@ -128,33 +159,23 @@ export function drawPanel(canvas, { heading, course, label, name, nameEn, dateLa
   fitFont(ctx, course, 800, 40, 22, maxW);
   ctx.fillText(course, W / 2, 234);
 
-  // recipient: label, Thai name, English name
-  ctx.fillStyle = '#a9dcf5';
-  fitFont(ctx, label, 500, 26, 16, maxW);
-  ctx.fillText(label, W / 2, 280);
+  // recipient: label, Thai name, English name — drawLine keeps every line inside maxW
+  textBoxes.length = 0;
+  drawLine(ctx, label, 500, 26, 16, maxW, W / 2, 280, '#a9dcf5');
   ctx.save();
-  ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(95,225,255,.8)'; ctx.shadowBlur = 10;
-  fitFont(ctx, name, 700, 46, 22, maxW);
-  ctx.fillText(name, W / 2, 330);
-  if (nameEn) {
-    fitFont(ctx, nameEn, 600, 34, 18, maxW);
-    ctx.fillText(nameEn, W / 2, 374);
-  }
+  ctx.shadowColor = 'rgba(95,225,255,.8)'; ctx.shadowBlur = 10;
+  drawLine(ctx, name, 700, 46, 22, maxW, W / 2, 330, '#ffffff');
+  if (nameEn) drawLine(ctx, nameEn, 600, 34, 18, maxW, W / 2, 374, '#ffffff');
   ctx.restore();
 
   // date
-  if (date) {
-    ctx.fillStyle = '#a9dcf5';
-    fitFont(ctx, `${dateLabel} ${date}`, 400, 26, 16, maxW);
-    ctx.fillText(`${dateLabel} ${date}`, W / 2, 414);
-  }
+  if (date) drawLine(ctx, `${dateLabel} ${date}`, 400, 26, 16, maxW, W / 2, 414, '#a9dcf5');
 
   // trainers (under the photo)
   if (trainers) {
     ctx.save();
-    ctx.fillStyle = '#d8f6ff'; ctx.shadowColor = 'rgba(95,225,255,.6)'; ctx.shadowBlur = 8;
-    fitFont(ctx, trainers, 600, 28, 16, maxW);
-    ctx.fillText(trainers, W / 2, 800);
+    ctx.shadowColor = 'rgba(95,225,255,.6)'; ctx.shadowBlur = 8;
+    drawLine(ctx, trainers, 600, 28, 16, maxW, W / 2, 800, '#d8f6ff');
     ctx.restore();
   }
 
