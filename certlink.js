@@ -132,7 +132,34 @@
     return { name: name, nameEn: nameEn, date: date, round: round };
   }
 
+  /**
+   * splitMixedName('Thakrit Suppattawech ธกฤต สุพพัตเวช') -> { th: 'ธกฤต สุพพัตเวช', en: 'Thakrit Suppattawech' }
+   * For links whose one name holds both scripts (LPB#1 list, 2026-12-17: English + Thai in one cell).
+   * Splits only when the words form exactly one Thai block and one Latin block (either order);
+   * words with neither script (digits, "-", "(") stay with the block before them. Otherwise null.
+   */
+  function splitMixedName(name) {
+    var words = cleanName(name).split(' ').filter(Boolean);
+    var TH = /[฀-๿]/, LA = /[A-Za-z]/;
+    var blocks = [];   // [{ kind: 'th'|'en', words: [] }]
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i], th = TH.test(w), la = LA.test(w);
+      if (th && la) return null;                       // one word mixing both scripts: do not guess
+      var kind = th ? 'th' : la ? 'en' : null;
+      var last = blocks[blocks.length - 1];
+      if (!kind) { if (last) last.words.push(w); else blocks.push({ kind: null, words: [w] }); continue; }
+      if (last && last.kind === null) { last.kind = kind; last.words.push(w); continue; }
+      if (last && last.kind === kind) last.words.push(w);
+      else blocks.push({ kind: kind, words: [w] });
+    }
+    if (blocks.length !== 2 || blocks[0].kind === blocks[1].kind || !blocks[0].kind || !blocks[1].kind) return null;
+    var out = {};
+    blocks.forEach(function (b) { out[b.kind] = b.words.join(' '); });
+    return { th: out.th, en: out.en };
+  }
+
   var api = {
+    splitMixedName: splitMixedName,
     buildLink: buildLink,
     parseHash: parseHash,
     roundId: roundId,

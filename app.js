@@ -1,9 +1,9 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes } from './art.js?v=20261217-1410';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes } from './art.js?v=20261217-1415';
 
 // stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
-const APP_VERSION = '20261217-1410';
+const APP_VERSION = '20261217-1415';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);
@@ -34,7 +34,12 @@ const MOTION = {
 let cert = window.CertLink.parseHash(location.hash);
 let demo = false;
 function recipient() {
-  if (cert) return { name: cert.name, nameEn: cert.nameEn || '', date: cert.date || CFG.defaultDate };
+  if (cert) {
+    // one name holding English + Thai (LPB#1 QR already issued, 2026-12-17) → Thai line + English line
+    const sp = !cert.nameEn ? window.CertLink.splitMixedName(cert.name) : null;
+    if (sp) return { name: sp.th, nameEn: sp.en, date: cert.date || CFG.defaultDate };
+    return { name: cert.name, nameEn: cert.nameEn || '', date: cert.date || CFG.defaultDate };
+  }
   return { name: 'ตัวอย่าง ชื่อ-นามสกุล', nameEn: 'Sample Name', date: CFG.defaultDate };
 }
 
