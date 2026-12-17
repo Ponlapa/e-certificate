@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#050b18">
+<meta name="robots" content="noindex">
+<title>E-Certificate WebAR</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --cyan: #5fe1ff;
+    --cyan-soft: rgba(95, 225, 255, .35);
+    --ink: #eaf6ff;
+    --glass: rgba(10, 22, 44, .62);
+    --font: "Noto Sans Thai", "Sukhumvit Set", "Thonburi", "Leelawadee UI", "Segoe UI", Tahoma, sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #050b18; color: var(--ink); font-family: var(--font); }
+  #bg {
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse at 50% 70%, rgba(40, 110, 200, .35), transparent 60%),
+      linear-gradient(rgba(95, 225, 255, .06) 1px, transparent 1px) 0 0 / 40px 40px,
+      linear-gradient(90deg, rgba(95, 225, 255, .06) 1px, transparent 1px) 0 0 / 40px 40px,
+      linear-gradient(180deg, #071226 0%, #0b1c3a 55%, #050b18 100%);
+  }
+  /* the video only feeds frames to WebGL (app.js draws the camera); kept in the DOM, tiny and invisible.
+     Not display:none / visibility:hidden — iOS may stop delivering frames for those. */
+  #cam { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+
+  .topbar {
+    position: fixed; top: 0; left: 0; right: 0; padding: calc(env(safe-area-inset-top) + 12px) 16px 18px;
+    text-align: center; font-size: 15px; letter-spacing: .2px; text-shadow: 0 1px 4px rgba(0,0,0,.7);
+    background: linear-gradient(rgba(0,0,0,.45), transparent); pointer-events: none;
+  }
+  .bottombar {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    padding: 18px 18px calc(env(safe-area-inset-bottom) + 18px);
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px;
+    background: linear-gradient(transparent, rgba(0,0,0,.5));
+  }
+  .pill {
+    justify-self: start; display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35);
+    background: rgba(255,255,255,.16); color: #fff; font: 500 14px var(--font); white-space: nowrap;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); cursor: pointer;
+  }
+  .pill svg { width: 18px; height: 18px; flex: none; }
+  .shutter {
+    width: 74px; height: 74px; border-radius: 50%; border: 5px solid #fff; padding: 4px;
+    background: transparent; cursor: pointer;
+  }
+  .shutter span { display: block; width: 100%; height: 100%; border-radius: 50%; background: #fff; transition: transform .12s; }
+  .shutter:active span { transform: scale(.88); }
+  .round {
+    justify-self: end; width: 50px; height: 50px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.35); color: #fff;
+    font: 600 13px var(--font); cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  body.cam-on .round { background: rgba(95, 225, 255, .3); border-color: var(--cyan); }
+
+  /* mode 2: selfie frame (2D canvas over the camera; the 3D scene is hidden) */
+  #frame { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #frame[hidden] { display: none; }
+  body.selfie #btnFull, body.selfie .topbar { visibility: hidden; }   /* the frame has its own logo + heading */
+  .modebar {
+    position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 112px); z-index: 2;
+    display: flex; justify-content: center; align-items: center; gap: 12px; pointer-events: none;
+  }
+  .modebar > * { pointer-events: auto; }
+  .seg { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.25);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .seg button { padding: 7px 14px; border: 0; border-radius: 999px; background: transparent; color: #dfeaf5; font: 600 13px var(--font); cursor: pointer; }
+  .seg button.on { background: linear-gradient(180deg, #8beeff, #3cc7f0); color: #04121f; }
+  .flip { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.45);
+    color: #fff; display: grid; place-items: center; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .flip svg { width: 22px; height: 22px; }
+  .count { position: fixed; inset: 0; display: grid; place-items: center; z-index: 15; pointer-events: none;
+    font: 800 120px var(--font); color: #fff; text-shadow: 0 0 30px var(--cyan); }
+  .count[hidden] { display: none; }
+
+  .overlay {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px;
+    background: rgba(3, 8, 20, .55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 10;
+  }
+  .overlay[hidden] { display: none; }
+  .card {
+    width: min(420px, 100%); padding: 26px 22px 22px; border-radius: 18px; text-align: center;
+    background: var(--glass); border: 1px solid var(--cyan-soft);
+    box-shadow: 0 0 30px rgba(95, 225, 255, .18), inset 0 0 24px rgba(95, 225, 255, .08);
+  }
+  .card .kicker { color: var(--cyan); font-weight: 700; letter-spacing: 1.5px; font-size: 13px; }
+  .card h1 { margin: 10px 0 4px; font-size: 22px; line-height: 1.35; }
+  .card p { margin: 6px 0; color: #b9cde3; font-size: 14px; line-height: 1.55; }
+  .btn {
+    display: block; width: 100%; margin-top: 14px; padding: 13px 16px; border-radius: 12px; border: 0;
+    font: 600 16px var(--font); cursor: pointer; color: #04121f;
+    background: linear-gradient(180deg, #8beeff, #3cc7f0);
+  }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid rgba(255,255,255,.3); font-weight: 500; }
+  .preview img { width: 100%; max-height: 62vh; object-fit: contain; border-radius: 10px; border: 1px solid var(--cyan-soft); background: #000; }
+  .toast {
+    position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 118px); transform: translateX(-50%);
+    padding: 9px 14px; border-radius: 10px; background: rgba(0,0,0,.72); color: #fff; font-size: 13px;
+    max-width: 88vw; text-align: center; z-index: 20; opacity: 0; transition: opacity .25s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+  .ver {
+    position: fixed; right: 10px; top: calc(env(safe-area-inset-top) + 34px); z-index: 5;
+    font-size: 10px; color: rgba(255,255,255,.55); text-shadow: 0 1px 2px rgba(0,0,0,.8); pointer-events: none;
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+  <div id="bg"></div>
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="gl"></canvas>
+  <canvas id="frame" hidden></canvas>
+
+  <div class="topbar" id="title"></div>
+  <div class="count" id="count" hidden></div>
+
+  <div class="modebar" id="modebar">
+    <div class="seg" role="group" aria-label="เลือกแบบ">
+      <button type="button" id="btnModeAR" class="on">✨ AR</button>
+      <button type="button" id="btnModeSelfie">🤳 เซลฟี่</button>
+    </div>
+    <button class="flip" id="btnFlip" type="button" aria-label="สลับกล้องหน้า/หลัง">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3l2-3h8l2 3h3v12H3z"/><path d="M9 13a3 3 0 0 0 5.2 2"/><path d="M15 13a3 3 0 0 0-5.2-2"/><path d="m14 16 .2-1 1 .3"/><path d="m10 10-.2 1-1-.3"/></svg>
+    </button>
+  </div>
+
+  <div class="bottombar">
+    <button class="pill" id="btnFull" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+      ดาวน์โหลดภาพเต็ม
+    </button>
+    <button class="shutter" id="btnShot" type="button" aria-label="ถ่ายภาพ"><span></span></button>
+    <button class="round" id="btnAR" type="button" aria-label="เปิด/ปิดกล้อง">AR</button>
+  </div>
+
+  <div class="overlay" id="start">
+    <div class="card">
+      <div class="kicker" id="startKicker">CERTIFICATE OF COMPLETION</div>
+      <h1 id="startName"></h1>
+      <p id="startCourse"></p>
+      <p id="startHint">กด "เปิดกล้อง AR" แล้วอนุญาตให้ใช้กล้อง<br>หันมือถือไปรอบๆ เพื่อดูโฮโลแกรม</p>
+      <button class="btn" id="btnStartCam" type="button">เปิดกล้อง AR</button>
+      <button class="btn ghost" id="btnStartNoCam" type="button">ดูแบบไม่ใช้กล้อง</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="nodata" hidden>
+    <div class="card">
+      <div class="kicker">E-CERTIFICATE</div>
+      <h1>ไม่พบข้อมูลใบประกาศ</h1>
+      <p>กรุณาสแกน QR Code ของท่านอีกครั้ง<br>หรือเปิดลิงก์ที่ได้รับให้ครบทั้งลิงก์</p>
+      <button class="btn ghost" id="btnDemo" type="button">ดูตัวอย่าง</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="preview" hidden>
+    <div class="card preview">
+      <img id="previewImg" alt="ภาพที่ถ่าย">
+      <p id="previewHint">หากปุ่มบันทึกใช้ไม่ได้ ให้กดค้างที่รูปเพื่อบันทึก</p>
+      <button class="btn" id="btnSave" type="button">บันทึกภาพ</button>
+      <button class="btn ghost" id="btnClose" type="button">ปิด</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="ver" id="ver"></div>
+
+  <script src="config.js?v=20261217-1548"></script>
+  <script src="certlink.js?v=20261217-1548"></script>
+  <script type="module" src="app.js?v=20261217-1548"></script>
+</body>
+</html>
