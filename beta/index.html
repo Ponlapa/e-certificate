@@ -76,9 +76,16 @@
      flip go to a column on the right edge, so only the shutter row stays at the bottom */
   @media (orientation: portrait) {
     body.selfie .modebar {
-      left: auto; right: calc(env(safe-area-inset-right) + 10px); top: 36%; bottom: auto;
+      left: auto; right: calc(env(safe-area-inset-right) + 10px); top: 23%; bottom: auto;
       width: 88px; flex-direction: column; gap: 10px;
     }
+    /* 2026-12-18: user wants the sign right at the bottom → shutter + AR join the right column too */
+    body.selfie .bottombar {
+      left: auto; right: calc(env(safe-area-inset-right) + 10px); top: 46%; bottom: auto; width: 88px;
+      padding: 0; display: flex; flex-direction: column; align-items: center; gap: 16px; background: none;
+    }
+    body.selfie .bottombar #btnFull { display: none; }
+    body.selfie .bottombar .round { justify-self: auto; }
     body.selfie .seg { flex-direction: column; border-radius: 18px; }
     body.selfie .seg button { border-radius: 14px; padding: 7px 10px; }
   }
@@ -210,8 +217,8 @@
 
   <div class="ver" id="ver"></div>
 
-  <script src="config.js?v=20261218-1044"></script>
-  <script src="certlink.js?v=20261218-1044"></script>
-  <script type="module" src="app.js?v=20261218-1044"></script>
+  <script src="config.js?v=20261218-1057"></script>
+  <script src="certlink.js?v=20261218-1057"></script>
+  <script type="module" src="app.js?v=20261218-1057"></script>
 </body>
 </html>

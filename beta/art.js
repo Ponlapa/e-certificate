@@ -397,13 +397,13 @@ export function selfieLayout(W, H, uiBottom, uiRight = 0) {
   // landscape: logo + heading a bit smaller (user 2026-12-18)
   if (land) Object.assign(L, { logoH: 5.2 * u, headY: m + 14.2 * u, courseY: m + 19 * u, headPx: 4.4 * u, coursePx: 3 * u });
   // portrait: the top block a little lower (user 2026-12-18)
-  else Object.assign(L, { logoY: m + 7 * u, headY: m + 21 * u, courseY: m + 26.5 * u });
+  else Object.assign(L, { logoY: m + 11 * u, headY: m + 25 * u, courseY: m + 30.5 * u });
   // floating name sign: horizontal, centred at the bottom (user 2026-12-17), both orientations.
   // k scales its text. Landscape (user: too big, covered people): smaller, almost on the frame
   // edge — the buttons sit in a column on the right there, so nothing covers the bottom.
   if (!land) {
     const bottom = H - Math.max(uiBottom, m + 2 * u), sh = 28 * u, sw = W - 2 * m - 8 * u;
-    L.sign = { x: (W - sw) / 2, y: bottom - sh - 0.5 * u, w: sw, h: sh, k: 1 };
+    L.sign = { x: (W - sw) / 2, y: bottom - sh - 5.5 * u, w: sw, h: sh, k: 1 };   // 2026-12-18: a bit up from the edge
     L.mascot = { cx: W - m - 20 * u, by: L.sign.y - 2.5 * u, h: 30 * u };
   } else {
     const k = 0.65, sh = 28 * u * k, sw = Math.min(W * 0.325, 72 * u);   // 2026-12-18: another −10%
