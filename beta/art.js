@@ -386,19 +386,25 @@ export function drawOrb(canvas, label) {
 }
 
 // ---- selfie frame (mode 2, user request 2026-12-17) -------------------------
-// A neon photo frame drawn over the camera picture: logo + heading on top, a name box at the
-// bottom (portrait) or bottom-left (landscape), and the mascot with the 7 tool orbs circling it
-// in the bottom-right corner. All sizes follow u = 1% of the short screen side, so the same code
-// fits portrait and landscape. uiBottom keeps the name box above the on-screen buttons.
-export function selfieLayout(W, H, uiBottom) {
+// A neon photo frame drawn over the camera picture: logo, heading and course on top, a floating
+// name sign centred at the bottom, and the mascot with the 7 tool orbs circling it in the
+// bottom-right corner. All sizes follow u = 1% of the short screen side, so the same code fits
+// portrait and landscape. uiBottom / uiRight keep clear of the on-screen buttons.
+export function selfieLayout(W, H, uiBottom, uiRight = 0) {
   const land = W > H, u = Math.min(W, H) / 100, m = 2.5 * u;
-  const bottom = H - Math.max(uiBottom, m + 2 * u);
-  const L = { land, u, m, W, H, bottom, logoY: m + 3 * u, logoH: 6.5 * u, headY: m + 17 * u, courseY: m + 22.5 * u };
-  // floating name sign: horizontal, centred at the bottom (user 2026-12-17), both orientations
-  const sh = 28 * u, sw = land ? Math.min(W * 0.5, 112 * u) : W - 2 * m - 8 * u;
-  L.sign = { x: (W - sw) / 2, y: bottom - sh - 1.5 * u, w: sw, h: sh };
-  L.mascot = land ? { cx: W - m - 22 * u, by: bottom, h: 34 * u }
-    : { cx: W - m - 20 * u, by: L.sign.y - 2.5 * u, h: 30 * u };
+  const L = { land, u, m, W, H, uiRight, logoY: m + 3 * u, logoH: 6.5 * u, headY: m + 17 * u, courseY: m + 22.5 * u };
+  // floating name sign: horizontal, centred at the bottom (user 2026-12-17), both orientations.
+  // k scales its text. Landscape (user: too big, covered people): smaller, almost on the frame
+  // edge — the buttons sit in a column on the right there, so nothing covers the bottom.
+  if (!land) {
+    const bottom = H - Math.max(uiBottom, m + 2 * u), sh = 28 * u, sw = W - 2 * m - 8 * u;
+    L.sign = { x: (W - sw) / 2, y: bottom - sh - 1.5 * u, w: sw, h: sh, k: 1 };
+    L.mascot = { cx: W - m - 20 * u, by: L.sign.y - 2.5 * u, h: 30 * u };
+  } else {
+    const k = 0.72, sh = 28 * u * k, sw = Math.min(W * 0.36, 80 * u);
+    L.sign = { x: (W - sw) / 2, y: H - m - 2.2 * u - sh, w: sw, h: sh, k };
+    L.mascot = { cx: W - uiRight - 20 * u, by: H - m - 3 * u, h: 28 * u };
+  }
   return L;
 }
 
@@ -456,7 +462,7 @@ export function drawSelfieStatic(canvas, L, d) {
  */
 export function drawSelfieSign(canvas, L, d) {
   const ctx = canvas.getContext('2d');
-  const { u } = L, s = L.sign;
+  const s = L.sign, u = L.u * (s.k || 1);        // every size of the sign scales with k
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   textBoxes.length = 0;
   const c = 3.2 * u;
