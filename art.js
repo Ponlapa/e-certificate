@@ -385,6 +385,169 @@ export function drawOrb(canvas, label) {
   ctx.restore();
 }
 
+// ---- selfie frame (mode 2, user request 2026-12-17) -------------------------
+// A neon photo frame drawn over the camera picture: logo, heading and course on top, a floating
+// name sign centred at the bottom, and the mascot with the 7 tool orbs circling it in the
+// bottom-right corner. All sizes follow u = 1% of the short screen side, so the same code fits
+// portrait and landscape. uiBottom / uiRight keep clear of the on-screen buttons.
+export function selfieLayout(W, H, uiBottom, uiRight = 0) {
+  const land = W > H, u = Math.min(W, H) / 100, m = 2.5 * u;
+  const L = { land, u, m, W, H, uiRight, logoY: m + 3 * u, logoH: 6.5 * u, headY: m + 17 * u, courseY: m + 22.5 * u,
+    headPx: 5.4 * u, coursePx: 3.6 * u };
+  // landscape: logo + heading a bit smaller (user 2026-12-18)
+  if (land) Object.assign(L, { logoH: 5.2 * u, headY: m + 14.2 * u, courseY: m + 19 * u, headPx: 4.4 * u, coursePx: 3 * u });
+  // portrait: the top block a little lower (user 2026-12-18)
+  else Object.assign(L, { logoY: m + 11 * u, headY: m + 25 * u, courseY: m + 30.5 * u });
+  // floating name sign: horizontal, centred at the bottom (user 2026-12-17), both orientations.
+  // k scales its text. Landscape (user: too big, covered people): smaller, almost on the frame
+  // edge — the buttons sit in a column on the right there, so nothing covers the bottom.
+  // The sign sits at the frame's bottom edge; the on-screen buttons may cover it while aiming —
+  // they are not part of the photo (user 2026-12-18). The mascot stays clear of the buttons:
+  // above the sign (portrait) or above the button row (landscape, uiBottom).
+  const edge = H - m - 2 * u, aboveRow = H - Math.max(uiBottom, m + 2 * u);
+  if (!land) {
+    const sh = 28 * u, sw = W - 2 * m - 8 * u;
+    L.sign = { x: (W - sw) / 2, y: edge - sh - 0.5 * u, w: sw, h: sh, k: 1 };
+    L.mascot = { cx: W - m - 20 * u, by: L.sign.y - 2.5 * u, h: 30 * u };
+  } else {
+    const k = 0.65, sh = 28 * u * k, sw = Math.min(W * 0.325, 72 * u);   // 2026-12-18: another −10%
+    L.sign = { x: (W - sw) / 2, y: edge - sh - 0.5 * u, w: sw, h: sh, k };
+    L.mascot = { cx: W - uiRight - m - 22 * u, by: aboveRow, h: 28 * u };
+  }
+  return L;
+}
+
+/** Everything of the frame that does not move: border, logo, heading, name box. */
+export function drawSelfieStatic(canvas, L, d) {
+  const ctx = canvas.getContext('2d');
+  const { W, H, u, m } = L;
+  ctx.clearRect(0, 0, W, H);
+  textBoxes.length = 0;
+  // soft dark edge so the neon reads on any background
+  const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+  v.addColorStop(0, 'rgba(3,10,25,0)'); v.addColorStop(1, 'rgba(3,10,25,.55)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  // border: chamfered neon frame + inner thin line + corner brackets
+  const c = 7 * u;
+  chamferPath(ctx, m, m, W - 2 * m, H - 2 * m, c);
+  glowStroke(ctx, CYAN, 0.7 * u, 3 * u);
+  chamferPath(ctx, m + 1.6 * u, m + 1.6 * u, W - 2 * m - 3.2 * u, H - 2 * m - 3.2 * u, c - 1.2 * u);
+  glowStroke(ctx, 'rgba(180,107,255,.7)', 0.3 * u, 1.2 * u);
+  ctx.save();
+  ctx.strokeStyle = '#9ef3ff'; ctx.lineWidth = 1.1 * u; ctx.lineCap = 'round'; ctx.shadowColor = CYAN; ctx.shadowBlur = 2.2 * u;
+  const k = 9 * u, e = m + 0.6 * u;
+  [[e, e + c + k, e, e + c, e + c, e, e + c + k, e],
+   [W - e, e + c + k, W - e, e + c, W - e - c, e, W - e - c - k, e],
+   [e, H - e - c - k, e, H - e - c, e + c, H - e, e + c + k, H - e],
+   [W - e, H - e - c - k, W - e, H - e - c, W - e - c, H - e, W - e - c - k, H - e]]
+    .forEach((p) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[2], p[3]); ctx.lineTo(p[4], p[5]); ctx.lineTo(p[6], p[7]); ctx.stroke(); });
+  ctx.restore();
+  // logo on its white plate
+  let ly = L.logoY;
+  if (d.logo && d.logo.naturalWidth) {
+    const lh = L.logoH, lw = d.logo.naturalWidth * lh / d.logo.naturalHeight, lx = (W - lw) / 2;
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.93)'; ctx.shadowColor = 'rgba(95,225,255,.6)'; ctx.shadowBlur = 2 * u;
+    ctx.beginPath(); ctx.roundRect(lx - 2.4 * u, ly - 1.2 * u, lw + 4.8 * u, lh + 2.4 * u, 1.6 * u); ctx.fill();
+    ctx.restore();
+    ctx.drawImage(d.logo, lx, ly, lw, lh);
+  }
+  // heading + course (as on the hologram certificate)
+  const topW = W - 2 * m - 16 * u;
+  ctx.save();
+  ctx.shadowColor = CYAN; ctx.shadowBlur = 2 * u;
+  drawLine(ctx, d.heading, 800, L.headPx, 2.6 * u, topW, W / 2, L.headY, '#c9fbff');
+  ctx.restore();
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 1.2 * u;
+  drawLine(ctx, d.course, 800, L.coursePx, 2 * u, topW, W / 2, L.courseY, '#ffffff');
+  ctx.restore();
+  return textBoxes.slice();
+}
+
+/**
+ * Floating name sign (drawn once into its own full-size canvas, moved up/down per frame):
+ * label, Thai name, English name, date, trainers — the details of the hologram certificate.
+ */
+export function drawSelfieSign(canvas, L, d) {
+  const ctx = canvas.getContext('2d');
+  const s = L.sign, u = L.u * (s.k || 1);        // every size of the sign scales with k
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  textBoxes.length = 0;
+  const c = 3.2 * u;
+  // soft light under the sign (it hovers)
+  ctx.save();
+  const lg = ctx.createRadialGradient(s.x + s.w / 2, s.y + s.h + 1.4 * u, 0, s.x + s.w / 2, s.y + s.h + 1.4 * u, s.w * 0.45);
+  lg.addColorStop(0, 'rgba(95,225,255,.35)'); lg.addColorStop(1, 'rgba(95,225,255,0)');
+  ctx.fillStyle = lg;
+  ctx.beginPath(); ctx.ellipse(s.x + s.w / 2, s.y + s.h + 1.4 * u, s.w * 0.45, 1.6 * u, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // body like the hologram panel
+  chamferPath(ctx, s.x, s.y, s.w, s.h, c);
+  const g = ctx.createLinearGradient(0, s.y, 0, s.y + s.h);
+  g.addColorStop(0, 'rgba(18, 70, 120, 0.84)'); g.addColorStop(1, 'rgba(8, 34, 70, 0.88)');
+  ctx.fillStyle = g; ctx.fill();
+  glowStroke(ctx, CYAN, 0.45 * u, 2.2 * u);
+  chamferPath(ctx, s.x + 1 * u, s.y + 1 * u, s.w - 2 * u, s.h - 2 * u, c - 0.6 * u);
+  glowStroke(ctx, 'rgba(140,230,255,.45)', 0.18 * u, 0);
+  ctx.save();
+  ctx.strokeStyle = '#9ef3ff'; ctx.lineWidth = 0.6 * u; ctx.lineCap = 'round'; ctx.shadowColor = CYAN; ctx.shadowBlur = 1.4 * u;
+  const k = 4 * u;
+  [[s.x, s.y + c + k, s.x, s.y + c, s.x + c, s.y, s.x + c + k, s.y],
+   [s.x + s.w, s.y + c + k, s.x + s.w, s.y + c, s.x + s.w - c, s.y, s.x + s.w - c - k, s.y],
+   [s.x, s.y + s.h - c - k, s.x, s.y + s.h - c, s.x + c, s.y + s.h, s.x + c + k, s.y + s.h],
+   [s.x + s.w, s.y + s.h - c - k, s.x + s.w, s.y + s.h - c, s.x + s.w - c, s.y + s.h, s.x + s.w - c - k, s.y + s.h]]
+    .forEach((p) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[2], p[3]); ctx.lineTo(p[4], p[5]); ctx.lineTo(p[6], p[7]); ctx.stroke(); });
+  ctx.restore();
+  const cx = s.x + s.w / 2, mw = s.w - 6 * u;
+  drawLine(ctx, d.label, 500, 2.6 * u, 1.6 * u, mw, cx, s.y + 4.8 * u, '#a9dcf5');
+  ctx.save();
+  ctx.shadowColor = 'rgba(95,225,255,.8)'; ctx.shadowBlur = 1.2 * u;
+  drawLine(ctx, d.name, 700, 5.2 * u, 2.4 * u, mw, cx, s.y + 10.6 * u, '#ffffff');
+  if (d.nameEn) drawLine(ctx, d.nameEn, 600, 3.6 * u, 1.8 * u, mw, cx, s.y + 15.2 * u, '#ffffff');
+  ctx.restore();
+  if (d.date) drawLine(ctx, `${d.dateLabel} ${d.date}`, 400, 2.7 * u, 1.6 * u, mw, cx, s.y + 19.8 * u, '#a9dcf5');
+  if (d.trainers) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(95,225,255,.6)'; ctx.shadowBlur = 0.8 * u;
+    drawLine(ctx, d.trainers, 600, 2.3 * u, 1.3 * u, mw, cx, s.y + 24.6 * u, '#d8f6ff');
+    ctx.restore();
+  }
+  return textBoxes.slice();
+}
+
+/** Mascot in the bottom-right corner with the 7 tool orbs circling it (call every frame). */
+export function drawSelfieMascot(ctx, L, d, t) {
+  const { cx, by, h } = L.mascot, u = L.u;
+  const rx = h * 0.45, ry = h * 0.13, cy = by - h * 0.2, os = h * 0.3;
+  // glowing pad under the mascot
+  ctx.save();
+  const pg = ctx.createRadialGradient(cx, by - h * 0.03, 0, cx, by - h * 0.03, rx * 1.1);
+  pg.addColorStop(0, 'rgba(95,225,255,.55)'); pg.addColorStop(1, 'rgba(95,225,255,0)');
+  ctx.fillStyle = pg;
+  ctx.beginPath(); ctx.ellipse(cx, by - h * 0.03, rx * 1.1, ry * 1.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(95,225,255,.8)'; ctx.lineWidth = 0.35 * u; ctx.shadowColor = CYAN; ctx.shadowBlur = 1.5 * u;
+  ctx.beginPath(); ctx.ellipse(cx, by - h * 0.03, rx * 0.8, ry * 0.75, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  const n = d.orbs.length;
+  const items = d.orbs.map((o, i) => {
+    const a = t * 0.55 + (i / n) * Math.PI * 2;
+    return { o, x: cx + Math.sin(a) * rx, y: cy + Math.cos(a) * ry, z: Math.cos(a) };
+  });
+  const drawOrbAt = (it) => {
+    const s = os * (0.78 + 0.22 * (it.z + 1) / 2), w = s, hh = s * it.o.height / it.o.width;
+    ctx.globalAlpha = 0.65 + 0.35 * (it.z + 1) / 2;
+    ctx.drawImage(it.o, it.x - w / 2, it.y - w * 0.55, w, hh);
+    ctx.globalAlpha = 1;
+  };
+  items.filter((it) => it.z < 0).sort((a, b) => a.z - b.z).forEach(drawOrbAt);
+  if (d.mascot && d.mascot.naturalWidth) {
+    const bob = Math.sin(t * 0.8) * h * 0.015, mw = h * d.mascot.naturalWidth / d.mascot.naturalHeight;
+    ctx.drawImage(d.mascot, cx - mw / 2, by - h + bob - h * 0.04, mw, h);
+  }
+  items.filter((it) => it.z >= 0).sort((a, b) => a.z - b.z).forEach(drawOrbAt);
+}
+
 /** Plain branded background for the "full image" download (no camera). */
 export function drawBackdrop(ctx, W, H) {
   const g = ctx.createLinearGradient(0, 0, 0, H);

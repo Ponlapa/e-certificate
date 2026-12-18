@@ -1,9 +1,9 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes } from './art.js?v=20261217-1415';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes, selfieLayout, drawSelfieStatic, drawSelfieSign, drawSelfieMascot } from './art.js?v=20261218-1135';
 
 // stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
-const APP_VERSION = '20261217-1415';
+const APP_VERSION = '20261218-1135';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);
@@ -31,6 +31,8 @@ const MOTION = {
 };
 
 // ---------------------------------------------------------------- data
+let mode = 'ar';            // 'ar' = hologram scene (opens first) | 'selfie' = photo frame (mode 2)
+let facing = 'environment'; // camera in use: 'environment' (back) | 'user' (front)
 let cert = window.CertLink.parseHash(location.hash);
 let demo = false;
 function recipient() {
@@ -62,16 +64,19 @@ const camTex = new THREE.VideoTexture(video);
 camTex.colorSpace = THREE.SRGBColorSpace;
 camTex.generateMipmaps = false;
 camTex.minFilter = THREE.LinearFilter;
-function fitCamTex() {
+// Front camera like the iPhone camera app (user choice 2026-12-18): the screen shows a mirror,
+// the saved photo is the true orientation (snapshot() renders once with mirror = false).
+function fitCamTex(mirror = facing === 'user') {
   const vw = video.videoWidth, vh = video.videoHeight;
   const sw = glCanvas.width || window.innerWidth, sh = glCanvas.height || window.innerHeight;
   if (!vw || !vh || !sw || !sh) return;
   const va = vw / vh, sa = sw / sh;
   if (va > sa) { camTex.repeat.set(sa / va, 1); camTex.offset.set((1 - sa / va) / 2, 0); }
   else { camTex.repeat.set(1, va / sa); camTex.offset.set(0, (1 - va / sa) / 2); }
+  if (mirror) { camTex.offset.x += camTex.repeat.x; camTex.repeat.x = -camTex.repeat.x; }
 }
-video.addEventListener('loadedmetadata', fitCamTex);
-video.addEventListener('resize', fitCamTex);
+video.addEventListener('loadedmetadata', () => fitCamTex());   // not fitCamTex directly: the event
+video.addEventListener('resize', () => fitCamTex());           // object would become `mirror`
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
 // Fit box: platform bottom (~-1.0 after camera tilt) to panel top (~7.1; panel 1024x860 since 2026-12-15).
 const TARGET = new THREE.Vector3(0, 3.1, 0);
@@ -204,9 +209,11 @@ if (CFG.mascotModel) {
 
 // ---------------------------------------------------------------- tool orbs
 const ORBIT_R = 2.35;
+const orbCanvases = [];    // also drawn in the selfie frame corner
 const orbs = CFG.tools.map((label, i) => {
   const c = makeCanvas(256, 320);
   drawOrb(c, label);
+  orbCanvases.push(c);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTexture(c), transparent: true, depthWrite: false }));
   sp.scale.set(0.95, 0.95 * 320 / 256, 1);
   sp.userData = { phase: (i / CFG.tools.length) * Math.PI * 2 };
@@ -247,6 +254,7 @@ function paintPanel() {
     trainers: CFG.trainers && CFG.trainers.length ? `${CFG.trainerLabel || 'Trainers'}: ${CFG.trainers.join(' · ')}` : ''
   });
   panelTex.needsUpdate = true;
+  frameDirty = true;    // name/logo changed → selfie frame text too
 }
 paintPanel();
 function loadPanelImage(src, done) {
@@ -391,6 +399,7 @@ function resize() {
   baseDist = Math.max((SCENE_H / 2) / t, (SCENE_W / 2) / (t * camera.aspect));
   camera.updateProjectionMatrix();
   fitCamTex();
+  frameLayout = null;   // selfie frame re-lays out (portrait ↔ landscape) on the next frame
 }
 window.addEventListener('resize', resize);
 resize();
@@ -448,6 +457,7 @@ function frame() {
   partGeo.attributes.position.needsUpdate = true;
 
   renderer.render(scene, camera);
+  if (mode === 'selfie') drawFrame(t, fctx);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -468,7 +478,7 @@ async function startCamera() {
   }
   try {
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } },
       audio: false
     });
     video.srcObject = stream;
@@ -492,6 +502,79 @@ function toggleCamera() {
   setCam(on);
 }
 
+// ---------------------------------------------------------------- mode 2: selfie frame
+// The QR opens the hologram (mode 1) as before; the "เซลฟี่" switch hides the 3D scene and draws
+// a neon photo frame (art.js) over the camera, front camera first. Flip works in both modes.
+const frameCanvas = $('frame');
+const fctx = frameCanvas.getContext('2d');
+const frameStatic = makeCanvas(2, 2);
+const frameSign = makeCanvas(2, 2);          // floating name sign, moved up/down each frame
+var frameLayout = null, frameDirty = true;   // var: resize()/paintPanel() run before this block
+let selfieBoxes = [];
+const mascotImg = new Image();
+mascotImg.onload = () => { frameDirty = true; };
+mascotImg.src = CFG.mascotImage;
+function sizeFrame() {
+  const W = glCanvas.width, H = glCanvas.height;           // same pixels as WebGL → snapshot stacks them
+  if (frameCanvas.width !== W || frameCanvas.height !== H) {
+    frameCanvas.width = W; frameCanvas.height = H; frameStatic.width = W; frameStatic.height = H;
+    frameSign.width = W; frameSign.height = H;
+  }
+  // keep the name box above the on-screen buttons (mode switch row)
+  // portrait: buttons below → keep the sign above them; landscape: buttons in a right column
+  const px = W / window.innerWidth;
+  // only buttons that sit in the bottom band count (in selfie the switch may be a side column)
+  const low = (r) => r.bottom > window.innerHeight * 0.8;
+  const tops = [$('modebar'), $('btnShot'), $('btnFlip')].map((el) => el.getBoundingClientRect())
+    .filter((r) => r.width > 0 && low(r)).map((r) => r.top);
+  const uiTop = tops.length ? Math.min(...tops) : window.innerHeight;
+  const uiBottom = Math.max(0, window.innerHeight - uiTop + 8);
+  // a button column on the right (none since 2026-12-18, kept for safety): keep the mascot left of it
+  const barLeft = document.querySelector('.bottombar').getBoundingClientRect().left;
+  const uiRight = barLeft > window.innerWidth / 2 ? Math.max(0, window.innerWidth - barLeft) : 0;
+  frameLayout = selfieLayout(W, H, uiBottom * px, uiRight * px);
+  frameDirty = true;
+}
+function drawFrame(t, ctx) {
+  if (!frameLayout) sizeFrame();
+  if (frameDirty) {
+    const r = recipient();
+    const d = {
+      logo: logoImg, heading: CFG.heading, course: CFG.courseTitle, label: CFG.recipientLabel,
+      name: r.name, nameEn: r.nameEn, dateLabel: CFG.dateLabel, date: thaiDate(r.date),
+      trainers: CFG.trainers && CFG.trainers.length ? `${CFG.trainerLabel || 'Trainers'}: ${CFG.trainers.join(' · ')}` : ''
+    };
+    selfieBoxes = drawSelfieStatic(frameStatic, frameLayout, d).concat(drawSelfieSign(frameSign, frameLayout, d));
+    frameDirty = false;
+  }
+  if (ctx === fctx) fctx.clearRect(0, 0, frameCanvas.width, frameCanvas.height);
+  ctx.drawImage(frameStatic, 0, 0);
+  ctx.drawImage(frameSign, 0, Math.sin(t * 1.1) * frameLayout.u * 0.6);   // the sign hovers
+  drawSelfieMascot(ctx, frameLayout, { orbs: orbCanvases, mascot: mascotImg }, t);
+}
+
+// switch to the front or back camera (stop the old stream, ask for the other one)
+async function useFacing(f) {
+  if (streamLive() && facing === f) { if (!camOn) toggleCamera(); return; }
+  facing = f;
+  if (stream) { stream.getTracks().forEach((tr) => tr.stop()); stream = null; }
+  setCam(false);            // backdrop until the other camera delivers frames
+  await startCamera();
+}
+async function setMode(m) {
+  if (m === mode) return;
+  mode = m;
+  document.body.classList.toggle('selfie', m === 'selfie');
+  $('btnModeAR').classList.toggle('on', m === 'ar');
+  $('btnModeSelfie').classList.toggle('on', m === 'selfie');
+  scene.children.forEach((o) => { if (!o.isLight) o.visible = m === 'ar'; });
+  frameCanvas.hidden = m !== 'selfie';
+  if (m === 'selfie') sizeFrame();
+  const want = m === 'selfie' ? 'user' : 'environment';
+  if (m === 'selfie' || streamLive()) await useFacing(want);
+  else facing = want;
+}
+
 // ---------------------------------------------------------------- capture & save
 function safeName(s) {
   return String(s).replace(/[\\/:*?"<>|#%&{}$!'@+`=]/g, '').replace(/\s+/g, '_').slice(0, 60) || 'certificate';
@@ -502,26 +585,72 @@ function snapshot(withCamera) {
   const useCam = withCamera && camOn && video.videoWidth > 0;
   const bg = scene.background;
   if (!useCam) scene.background = null;
+  const unmirror = useCam && facing === 'user';
+  if (unmirror) fitCamTex(false);          // the photo is the true orientation (the screen was a mirror)
   renderer.render(scene, camera);
   const W = glCanvas.width, H = glCanvas.height;
   const out = makeCanvas(W, H);
   const ctx = out.getContext('2d');
   if (!useCam) drawBackdrop(ctx, W, H);
   ctx.drawImage(glCanvas, 0, 0);
+  if (mode === 'selfie') drawFrame(clock.elapsedTime, ctx);
   scene.background = bg;
+  if (unmirror) fitCamTex();               // back to the mirror on screen
+  lastShotMirrored = unmirror ? false : camTex.repeat.x < 0;
   return out;
+}
+let lastShotMirrored = null;   // tests: was the camera mirrored in the last photo?
+
+// selfie: 3-2-1 countdown so the person can pose, then the same capture
+let counting = false;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function shoot() {
+  if (mode !== 'selfie') { openPreview(snapshot(true), 'photo'); return; }
+  if (counting) return;
+  counting = true;
+  const el = $('count');
+  try {
+    for (const n of [3, 2, 1]) { el.textContent = n; el.hidden = false; await sleep(750); }
+    el.hidden = true;
+    openPreview(snapshot(true), 'selfie');
+  } catch (e) {
+    el.hidden = true;
+    console.error('selfie capture failed', e);
+    toast('ถ่ายภาพไม่สำเร็จ — ลองอีกครั้ง');
+  } finally {
+    counting = false;
+  }
 }
 
 let pending = null; // { blob, url, file }
 function openPreview(canvas, suffix) {
+  // toBlob sometimes never calls back (seen in the selfie mode, headless Chrome 2026-12-17):
+  // after 1.5 s fall back to toDataURL so the shutter never silently does nothing.
+  let done = false;
+  const fallback = setTimeout(() => {
+    if (done) return;
+    done = true;
+    try {
+      const bin = atob(canvas.toDataURL('image/png').split(',')[1]);
+      const u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      showBlob(new Blob([u8], { type: 'image/png' }));
+    } catch (e) { toast('สร้างภาพไม่สำเร็จ'); }
+  }, 1500);
   canvas.toBlob((blob) => {
+    if (done) return;
+    done = true;
+    clearTimeout(fallback);
+    showBlob(blob);
+  }, 'image/png');
+  function showBlob(blob) {
     if (!blob) { toast('สร้างภาพไม่สำเร็จ'); return; }
     if (pending) URL.revokeObjectURL(pending.url);
     const name = `${CFG.filePrefix}_${safeName(recipient().name)}_${suffix}.png`;
     pending = { blob, url: URL.createObjectURL(blob), file: new File([blob], name, { type: 'image/png' }) };
     $('previewImg').src = pending.url;
     $('preview').hidden = false;
-  }, 'image/png');
+  }
 }
 async function savePending() {
   if (!pending) return;
@@ -561,7 +690,20 @@ function showStart() {
   $('start').hidden = false;
 }
 
+// Full screen (no browser bars) where the browser allows it from a page — Android Chrome, iPad.
+// iPhone Safari has no element full screen: skipped (users can hide Safari's toolbar themselves).
+// Must run inside the tap, before any await (user request 2026-12-18).
+function goFullscreen() {
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req || document.fullscreenElement || document.webkitFullscreenElement) return;
+  try {
+    const p = req.call(el, { navigationUI: 'hide' });
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) { /* not allowed here: keep the normal page */ }
+}
 $('btnStartCam').addEventListener('click', async () => {
+  goFullscreen();
   $('start').hidden = true;
   const g = enableGyro(); // must start inside the tap for iOS
   await startCamera();
@@ -573,7 +715,10 @@ $('btnStartNoCam').addEventListener('click', () => {
 });
 $('btnDemo').addEventListener('click', () => { demo = true; paintPanel(); showStart(); });
 $('btnAR').addEventListener('click', toggleCamera);
-$('btnShot').addEventListener('click', () => openPreview(snapshot(true), 'photo'));
+$('btnShot').addEventListener('click', shoot);
+$('btnModeAR').addEventListener('click', () => setMode('ar'));
+$('btnModeSelfie').addEventListener('click', () => setMode('selfie'));
+$('btnFlip').addEventListener('click', () => useFacing(facing === 'user' ? 'environment' : 'user'));
 $('btnFull').addEventListener('click', () => openPreview(snapshot(false), 'full'));
 $('btnSave').addEventListener('click', savePending);
 $('btnClose').addEventListener('click', () => { $('preview').hidden = true; });
@@ -647,7 +792,11 @@ function sceneBounds() {
   pts.forEach((p) => { p.project(camera); maxX = Math.max(maxX, Math.abs(p.x)); maxY = Math.max(maxY, Math.abs(p.y)); });
   return { maxX: +maxX.toFixed(3), maxY: +maxY.toFixed(3) };
 }
-window.__ecertDebug = { camera, view, look, gyro, bounds: sceneBounds, get autoW() { return autoW; }, get photo() { return !!eventPhoto; }, get photoSrc() { return photoSrc; }, get textBoxes() { return textBoxes.slice(); } };
+window.__ecertDebug = { camera, view, look, gyro, bounds: sceneBounds, get autoW() { return autoW; }, get photo() { return !!eventPhoto; }, get photoSrc() { return photoSrc; }, get textBoxes() { return textBoxes.slice(); },
+  get mode() { return mode; }, get facing() { return facing; }, get mirrored() { return camTex.repeat.x < 0; },
+  get lastShotMirrored() { return lastShotMirrored; },
+  get selfieBoxes() { return selfieBoxes.slice(); }, get frameLayout() { return frameLayout; },
+  get arVisible() { return panel.visible && platform.visible; } };
 
 // test hook (headless screenshots): ?auto=1 skips the start card
 if (/[?&]auto=1/.test(location.search)) { $('start').hidden = true; $('nodata').hidden = true; }
