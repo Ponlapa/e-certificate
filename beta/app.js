@@ -1,9 +1,9 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes, selfieLayout, drawSelfieStatic, drawSelfieSign, drawSelfieMascot } from './art.js?v=20261218-1114';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes, selfieLayout, drawSelfieStatic, drawSelfieSign, drawSelfieMascot } from './art.js?v=20261218-1117';
 
 // stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
-const APP_VERSION = '20261218-1114';
+const APP_VERSION = '20261218-1117';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);
@@ -64,18 +64,19 @@ const camTex = new THREE.VideoTexture(video);
 camTex.colorSpace = THREE.SRGBColorSpace;
 camTex.generateMipmaps = false;
 camTex.minFilter = THREE.LinearFilter;
-function fitCamTex() {
+// Front camera like the iPhone camera app (user choice 2026-12-18): the screen shows a mirror,
+// the saved photo is the true orientation (snapshot() renders once with mirror = false).
+function fitCamTex(mirror = facing === 'user') {
   const vw = video.videoWidth, vh = video.videoHeight;
   const sw = glCanvas.width || window.innerWidth, sh = glCanvas.height || window.innerHeight;
   if (!vw || !vh || !sw || !sh) return;
   const va = vw / vh, sa = sw / sh;
   if (va > sa) { camTex.repeat.set(sa / va, 1); camTex.offset.set((1 - sa / va) / 2, 0); }
   else { camTex.repeat.set(1, va / sa); camTex.offset.set(0, (1 - va / sa) / 2); }
-  // front camera is NOT mirrored (user 2026-12-18: the flipped picture looked wrong) — the same
-  // orientation as the back camera, on screen and in the saved photo
+  if (mirror) { camTex.offset.x += camTex.repeat.x; camTex.repeat.x = -camTex.repeat.x; }
 }
-video.addEventListener('loadedmetadata', fitCamTex);
-video.addEventListener('resize', fitCamTex);
+video.addEventListener('loadedmetadata', () => fitCamTex());   // not fitCamTex directly: the event
+video.addEventListener('resize', () => fitCamTex());           // object would become `mirror`
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
 // Fit box: platform bottom (~-1.0 after camera tilt) to panel top (~7.1; panel 1024x860 since 2026-12-15).
 const TARGET = new THREE.Vector3(0, 3.1, 0);
@@ -582,6 +583,8 @@ function snapshot(withCamera) {
   const useCam = withCamera && camOn && video.videoWidth > 0;
   const bg = scene.background;
   if (!useCam) scene.background = null;
+  const unmirror = useCam && facing === 'user';
+  if (unmirror) fitCamTex(false);          // the photo is the true orientation (the screen was a mirror)
   renderer.render(scene, camera);
   const W = glCanvas.width, H = glCanvas.height;
   const out = makeCanvas(W, H);
@@ -590,8 +593,11 @@ function snapshot(withCamera) {
   ctx.drawImage(glCanvas, 0, 0);
   if (mode === 'selfie') drawFrame(clock.elapsedTime, ctx);
   scene.background = bg;
+  if (unmirror) fitCamTex();               // back to the mirror on screen
+  lastShotMirrored = unmirror ? false : camTex.repeat.x < 0;
   return out;
 }
+let lastShotMirrored = null;   // tests: was the camera mirrored in the last photo?
 
 // selfie: 3-2-1 countdown so the person can pose, then the same capture
 let counting = false;
@@ -786,6 +792,7 @@ function sceneBounds() {
 }
 window.__ecertDebug = { camera, view, look, gyro, bounds: sceneBounds, get autoW() { return autoW; }, get photo() { return !!eventPhoto; }, get photoSrc() { return photoSrc; }, get textBoxes() { return textBoxes.slice(); },
   get mode() { return mode; }, get facing() { return facing; }, get mirrored() { return camTex.repeat.x < 0; },
+  get lastShotMirrored() { return lastShotMirrored; },
   get selfieBoxes() { return selfieBoxes.slice(); }, get frameLayout() { return frameLayout; },
   get arVisible() { return panel.visible && platform.visible; } };
 
