@@ -72,6 +72,16 @@
   .modebar > * { pointer-events: auto; }
   /* landscape: the screen is short → put the switch in the shutter row (right side), so the
      selfie name sign can sit low and centred */
+  /* selfie + portrait (user 2026-12-18: name sign + mascot low on the screen): the mode switch and
+     flip go to a column on the right edge, so only the shutter row stays at the bottom */
+  @media (orientation: portrait) {
+    body.selfie .modebar {
+      left: auto; right: calc(env(safe-area-inset-right) + 10px); top: 36%; bottom: auto;
+      width: 88px; flex-direction: column; gap: 10px;
+    }
+    body.selfie .seg { flex-direction: column; border-radius: 18px; }
+    body.selfie .seg button { border-radius: 14px; padding: 7px 10px; }
+  }
   @media (orientation: landscape) {
     .modebar { left: auto; right: 84px; bottom: calc(env(safe-area-inset-bottom) + 35px); }
     /* selfie + landscape (user 2026-12-17: the name sign goes down to the frame edge):
@@ -200,8 +210,8 @@
 
   <div class="ver" id="ver"></div>
 
-  <script src="config.js?v=20261218-1033"></script>
-  <script src="certlink.js?v=20261218-1033"></script>
-  <script type="module" src="app.js?v=20261218-1033"></script>
+  <script src="config.js?v=20261218-1044"></script>
+  <script src="certlink.js?v=20261218-1044"></script>
+  <script type="module" src="app.js?v=20261218-1044"></script>
 </body>
 </html>

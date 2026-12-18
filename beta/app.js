@@ -1,9 +1,9 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes, selfieLayout, drawSelfieStatic, drawSelfieSign, drawSelfieMascot } from './art.js?v=20261218-1033';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes, selfieLayout, drawSelfieStatic, drawSelfieSign, drawSelfieMascot } from './art.js?v=20261218-1044';
 
 // stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
-const APP_VERSION = '20261218-1033';
+const APP_VERSION = '20261218-1044';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);
@@ -522,7 +522,9 @@ function sizeFrame() {
   // keep the name box above the on-screen buttons (mode switch row)
   // portrait: buttons below → keep the sign above them; landscape: buttons in a right column
   const px = W / window.innerWidth;
-  const uiTop = Math.min($('modebar').getBoundingClientRect().top, $('btnShot').getBoundingClientRect().top);
+  // only buttons that sit in the bottom band count (in selfie the switch may be a side column)
+  const mb = $('modebar').getBoundingClientRect(), shotTop = $('btnShot').getBoundingClientRect().top;
+  const uiTop = mb.bottom > window.innerHeight * 0.8 ? Math.min(mb.top, shotTop) : shotTop;
   const uiBottom = Math.max(0, window.innerHeight - uiTop + 10);
   const barLeft = document.querySelector('.bottombar').getBoundingClientRect().left;
   const uiRight = W > H ? Math.max(0, window.innerWidth - barLeft) : 0;
