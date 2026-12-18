@@ -65,6 +65,7 @@
   #frame { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #frame[hidden] { display: none; }
   body.selfie #btnFull, body.selfie .topbar { visibility: hidden; }   /* the frame has its own logo + heading */
+  body.selfie #btnAR { display: none; }   /* selfie needs the camera on; "✨ AR" in the switch goes back (2026-12-18, short Safari landscape) */
   .modebar {
     position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 112px); z-index: 2;
     display: flex; justify-content: center; align-items: center; gap: 12px; pointer-events: none;
@@ -100,8 +101,10 @@
       background: linear-gradient(90deg, transparent, rgba(0,0,0,.45));
     }
     body.selfie .bottombar #btnFull { display: none; }      /* its nowrap width pushed the column off screen */
-    body.selfie .bottombar .shutter { grid-row: 2; align-self: center; }
-    body.selfie .bottombar .round { grid-row: 3; justify-self: center; align-self: end; }
+    /* stack shutter + AR from the bottom up, the switch + flip from the top down: they never meet,
+       even when Safari's address/tab bars make the page short (iPhone report 2026-12-18) */
+    body.selfie .bottombar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 12px; }
+    body.selfie .bottombar .round { justify-self: auto; }
     body.selfie .ver { right: auto; left: calc(env(safe-area-inset-left) + 14px); }
     body.selfie .modebar {
       left: auto; bottom: auto; top: 14px; right: calc(env(safe-area-inset-right) + 10px);
@@ -109,6 +112,15 @@
     }
     body.selfie .seg { flex-direction: column; border-radius: 18px; }
     body.selfie .seg button { border-radius: 14px; padding: 7px 10px; }
+  }
+  /* very short landscape page (browser bars visible): smaller buttons, tighter gaps */
+  @media (orientation: landscape) and (max-height: 380px) {
+    body.selfie .shutter { width: 60px; height: 60px; border-width: 4px; padding: 3px; }
+    body.selfie .round { width: 42px; height: 42px; font-size: 12px; }
+    body.selfie .flip { width: 36px; height: 36px; }
+    body.selfie .seg button { padding: 5px 8px; font-size: 12px; }
+    body.selfie .modebar { gap: 6px; top: 8px; }
+    body.selfie .bottombar { gap: 8px; padding-bottom: 8px; }
   }
   .seg { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.25);
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
@@ -217,8 +229,8 @@
 
   <div class="ver" id="ver"></div>
 
-  <script src="config.js?v=20261218-1103"></script>
-  <script src="certlink.js?v=20261218-1103"></script>
-  <script type="module" src="app.js?v=20261218-1103"></script>
+  <script src="config.js?v=20261218-1109"></script>
+  <script src="certlink.js?v=20261218-1109"></script>
+  <script type="module" src="app.js?v=20261218-1109"></script>
 </body>
 </html>
