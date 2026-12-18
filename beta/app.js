@@ -1,9 +1,9 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes, selfieLayout, drawSelfieStatic, drawSelfieSign, drawSelfieMascot } from './art.js?v=20261218-1057';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes, selfieLayout, drawSelfieStatic, drawSelfieSign, drawSelfieMascot } from './art.js?v=20261218-1103';
 
 // stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
-const APP_VERSION = '20261218-1057';
+const APP_VERSION = '20261218-1103';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);
@@ -71,8 +71,8 @@ function fitCamTex() {
   const va = vw / vh, sa = sw / sh;
   if (va > sa) { camTex.repeat.set(sa / va, 1); camTex.offset.set((1 - sa / va) / 2, 0); }
   else { camTex.repeat.set(1, va / sa); camTex.offset.set(0, (1 - va / sa) / 2); }
-  // front camera: show it like a mirror (also in the saved photo); frame text is never mirrored
-  if (facing === 'user') { camTex.offset.x += camTex.repeat.x; camTex.repeat.x = -camTex.repeat.x; }
+  // front camera is NOT mirrored (user 2026-12-18: the flipped picture looked wrong) — the same
+  // orientation as the back camera, on screen and in the saved photo
 }
 video.addEventListener('loadedmetadata', fitCamTex);
 video.addEventListener('resize', fitCamTex);
