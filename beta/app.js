@@ -1,9 +1,9 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes, selfieLayout, drawSelfieStatic, drawSelfieSign, drawSelfieMascot } from './art.js?v=20261218-1109';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes, selfieLayout, drawSelfieStatic, drawSelfieSign, drawSelfieMascot } from './art.js?v=20261218-1114';
 
 // stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
-const APP_VERSION = '20261218-1109';
+const APP_VERSION = '20261218-1114';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);
@@ -682,7 +682,20 @@ function showStart() {
   $('start').hidden = false;
 }
 
+// Full screen (no browser bars) where the browser allows it from a page — Android Chrome, iPad.
+// iPhone Safari has no element full screen: skipped (users can hide Safari's toolbar themselves).
+// Must run inside the tap, before any await (user request 2026-12-18).
+function goFullscreen() {
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req || document.fullscreenElement || document.webkitFullscreenElement) return;
+  try {
+    const p = req.call(el, { navigationUI: 'hide' });
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) { /* not allowed here: keep the normal page */ }
+}
 $('btnStartCam').addEventListener('click', async () => {
+  goFullscreen();
   $('start').hidden = true;
   const g = enableGyro(); // must start inside the tap for iOS
   await startCamera();
