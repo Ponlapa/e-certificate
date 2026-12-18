@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050b18">
+<meta name="robots" content="noindex">
+<title>ดูใบประกาศ AR แบบเต็มจอบน iPhone</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --cyan: #5fe1ff; --ink: #eaf6ff; --muted: #a9bdd4; --card: rgba(10, 22, 44, .72); --line: rgba(95, 225, 255, .3);
+    --font: "Noto Sans Thai", "Sukhumvit Set", "Thonburi", "Leelawadee UI", "Segoe UI", Tahoma, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--ink); font: 16px/1.6 var(--font);
+    background: radial-gradient(ellipse at 50% 0%, rgba(40, 110, 200, .35), transparent 60%), linear-gradient(180deg, #071226, #050b18);
+    min-height: 100vh; padding: calc(env(safe-area-inset-top) + 20px) 18px calc(env(safe-area-inset-bottom) + 32px);
+  }
+  main { max-width: 520px; margin: 0 auto; display: grid; gap: 16px; }
+  .kicker { color: var(--cyan); font-weight: 700; letter-spacing: 1.2px; font-size: 12px; }
+  h1 { margin: 2px 0 0; font-size: 22px; line-height: 1.35; }
+  .lead { margin: 0; color: var(--muted); font-size: 14.5px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 16px 14px; }
+  h2 { margin: 0 0 4px; font-size: 17px; display: flex; align-items: center; gap: 10px; }
+  .num { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    background: linear-gradient(180deg, #8beeff, #3cc7f0); color: #04121f; font-size: 14px; font-weight: 800; }
+  .when { margin: 0 0 10px 36px; color: var(--muted); font-size: 13px; }
+  ol { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+  li::marker { color: var(--cyan); font-weight: 700; }
+  b { color: #fff; }
+  .key { display: inline-block; padding: 0 7px; border-radius: 6px; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.1); font-weight: 700; white-space: nowrap; }
+  /* little drawing of Safari's address bar */
+  .bar { margin: 12px 0 34px; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 14px; background: #1c1f26; border: 1px solid #2c3140; }
+  .bar .btn { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #2a2f3a; color: #cfd6e2; font-size: 13px; flex: none; }
+  .bar .addr { flex: 1; height: 34px; border-radius: 17px; background: #000; display: flex; align-items: center; gap: 8px; padding: 0 12px; color: #e6e9ee; font-size: 14px; min-width: 0; }
+  .bar .aa { position: relative; color: #fff; font-weight: 700; font-size: 13px; padding: 2px 6px; border-radius: 6px; outline: 2px solid var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+  .bar .aa::after { content: "แตะตรงนี้"; position: absolute; left: 50%; top: 100%; transform: translate(-50%, 10px); white-space: nowrap;
+    font-size: 11px; color: #04121f; background: var(--cyan); padding: 1px 7px; border-radius: 6px; font-weight: 700; }
+  .bar .url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cam { color: #34c759; }
+  .menu { margin: 10px 0 6px; border-radius: 14px; background: #1c1f26; border: 1px solid #2c3140; overflow: hidden; font-size: 14px; }
+  .menu div { padding: 10px 14px; border-top: 1px solid #2c3140; color: #cfd6e2; }
+  .menu div:first-child { border-top: 0; }
+  .menu .pick { color: #fff; font-weight: 700; background: rgba(95,225,255,.16); outline: 2px solid var(--cyan); outline-offset: -2px; }
+  .note { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+  .path { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 2px; font-size: 14px; }
+  .path span { padding: 3px 10px; border-radius: 8px; background: #1c1f26; border: 1px solid #2c3140; }
+  .path i { color: var(--cyan); font-style: normal; }
+  .toggle { display: inline-block; width: 38px; height: 22px; border-radius: 11px; background: #3a3f4b; position: relative; vertical-align: middle; }
+  .toggle::after { content: ""; position: absolute; left: 2px; top: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
+  .android { border-style: dashed; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; }
+  a { color: var(--cyan); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="kicker">E-CERTIFICATE · iPhone</div>
+    <h1>ดูใบประกาศ AR แบบเต็มจอบน iPhone</h1>
+    <p class="lead">Safari บน iPhone ไม่ยอมให้หน้าเว็บขยายเต็มจอเอง ถ้าแถบที่อยู่เว็บหรือแถบแท็บบังภาพ ซ่อนเองได้ตามนี้</p>
+  </header>
+
+  <section>
+    <h2><span class="num">1</span>ซ่อนแถบที่อยู่เว็บ</h2>
+    <p class="when">ทำตอนเปิดหน้าใบประกาศ · ได้ภาพใหญ่ขึ้นทันที</p>
+    <ol>
+      <li>แตะ<b>ปุ่มด้านซ้ายในช่องที่อยู่เว็บ</b> ปกติเป็นตัว <span class="key">aA</span> แต่ตอนเปิดกล้องอยู่จะเป็น<b>รูปกล้องสีเขียว</b></li>
+    </ol>
+    <div class="bar" aria-hidden="true">
+      <div class="btn">‹</div>
+      <div class="addr"><span class="aa"><svg class="cam" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="vertical-align:-3px"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="M16 10l6-4v12l-6-4z"/></svg> aA</span><span class="url">ponlapa.github.io</span></div>
+      <div class="btn">⟳</div>
+    </div>
+    <ol start="2">
+      <li>ในเมนูที่ขึ้นมา เลือก <b>ซ่อนแถบเครื่องมือ</b> <span class="note">(Hide Toolbar)</span></li>
+    </ol>
+    <div class="menu" aria-hidden="true">
+      <div>ขนาดตัวอักษร</div>
+      <div class="pick">ซ่อนแถบเครื่องมือ</div>
+      <div>ขอเว็บไซต์สำหรับเดสก์ท็อป</div>
+    </div>
+    <p class="note">ต้องการให้แถบกลับมา: แตะที่<b>ขอบบนสุดของจอ</b> · ชื่อเมนูอาจต่างกันเล็กน้อยตามรุ่น iOS</p>
+  </section>
+
+  <section>
+    <h2><span class="num">2</span>ปิดแถบแท็บตอนถือแนวนอน</h2>
+    <p class="when">ตั้งครั้งเดียว ใช้ได้ตลอด · ถ้าถือนอนแล้วเห็นแถบแท็บหลายอันเรียงด้านบน</p>
+    <ol>
+      <li>ออกจาก Safari ไปที่แอป <b>การตั้งค่า</b></li>
+      <li>ไปที่</li>
+    </ol>
+    <div class="path"><span>การตั้งค่า</span><i>›</i><span>แอป</span><i>›</i><span>Safari</span></div>
+    <p class="note">iOS รุ่นเก่า: การตั้งค่า › Safari</p>
+    <ol start="3">
+      <li>ปิด <b>แถบแท็บแนวนอน</b> <span class="note">(Landscape Tab Bar)</span> <span class="toggle" aria-hidden="true"></span></li>
+      <li>กลับไปเปิดหน้าใบประกาศใน Safari อีกครั้ง</li>
+    </ol>
+  </section>
+
+  <section class="android">
+    <h2><span class="num">A</span>มือถือ Android</h2>
+    <p class="when" style="margin-bottom:0">ไม่ต้องทำอะไร กด <b>"เปิดกล้อง AR"</b> แล้วหน้าจะขยายเต็มจอเอง</p>
+  </section>
+
+  <footer>Intensive AI Basic &amp; Gemini 7 Tools · E-Certificate</footer>
+</main>
+</body>
+</html>
