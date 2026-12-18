@@ -401,17 +401,18 @@ export function selfieLayout(W, H, uiBottom, uiRight = 0) {
   // floating name sign: horizontal, centred at the bottom (user 2026-12-17), both orientations.
   // k scales its text. Landscape (user: too big, covered people): smaller, almost on the frame
   // edge — the buttons sit in a column on the right there, so nothing covers the bottom.
-  // since 2026-12-18 the buttons are one row at the bottom (both orientations): the sign sits just
-  // above that row (uiBottom), the mascot above the sign (portrait) or beside it (landscape)
-  const bottom = H - Math.max(uiBottom, m + 2 * u);
+  // The sign sits at the frame's bottom edge; the on-screen buttons may cover it while aiming —
+  // they are not part of the photo (user 2026-12-18). The mascot stays clear of the buttons:
+  // above the sign (portrait) or above the button row (landscape, uiBottom).
+  const edge = H - m - 2 * u, aboveRow = H - Math.max(uiBottom, m + 2 * u);
   if (!land) {
     const sh = 28 * u, sw = W - 2 * m - 8 * u;
-    L.sign = { x: (W - sw) / 2, y: bottom - sh - 1.5 * u, w: sw, h: sh, k: 1 };
+    L.sign = { x: (W - sw) / 2, y: edge - sh - 0.5 * u, w: sw, h: sh, k: 1 };
     L.mascot = { cx: W - m - 20 * u, by: L.sign.y - 2.5 * u, h: 30 * u };
   } else {
     const k = 0.65, sh = 28 * u * k, sw = Math.min(W * 0.325, 72 * u);   // 2026-12-18: another −10%
-    L.sign = { x: (W - sw) / 2, y: bottom - sh - 1.5 * u, w: sw, h: sh, k };
-    L.mascot = { cx: W - uiRight - m - 22 * u, by: bottom, h: 28 * u };
+    L.sign = { x: (W - sw) / 2, y: edge - sh - 0.5 * u, w: sw, h: sh, k };
+    L.mascot = { cx: W - uiRight - m - 22 * u, by: aboveRow, h: 28 * u };
   }
   return L;
 }
