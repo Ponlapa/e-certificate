@@ -1,9 +1,9 @@
 // AR certificate page: camera background + three.js hologram scene.
 import * as THREE from 'three';
-import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes, selfieLayout, drawSelfieStatic, drawSelfieSign, drawSelfieMascot } from './art.js?v=20261218-1135';
+import { makeCanvas, drawPanel, drawPlatformTop, drawBeam, drawDot, drawOrb, drawBackdrop, thaiDate, textBoxes, selfieLayout, drawSelfieStatic, drawSelfieSign, drawSelfieMascot } from './art.js?v=20261218-1146';
 
 // stamped by `node tools/build.js --stamp` before each publish (also the ?v= cache busters)
-const APP_VERSION = '20261218-1135';
+const APP_VERSION = '20261218-1146';
 
 const CFG = window.CERT_CONFIG;
 const $ = (id) => document.getElementById(id);
@@ -730,6 +730,12 @@ window.addEventListener('hashchange', () => {
 });
 
 showStart();
+
+// iPhone Safari: no page full screen → show the guide link (start card + corner button).
+// Not when opened as a Home Screen web app (no Safari bars there).
+const IPHONE = /iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone;
+$('btnSafariHelp').hidden = !IPHONE;
+$('helpSafari').hidden = !IPHONE;
 
 // version label (tells which build the phone is really running)
 $('ver').textContent = 'v' + APP_VERSION;
