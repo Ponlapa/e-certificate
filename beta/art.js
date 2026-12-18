@@ -392,7 +392,10 @@ export function drawOrb(canvas, label) {
 // portrait and landscape. uiBottom / uiRight keep clear of the on-screen buttons.
 export function selfieLayout(W, H, uiBottom, uiRight = 0) {
   const land = W > H, u = Math.min(W, H) / 100, m = 2.5 * u;
-  const L = { land, u, m, W, H, uiRight, logoY: m + 3 * u, logoH: 6.5 * u, headY: m + 17 * u, courseY: m + 22.5 * u };
+  const L = { land, u, m, W, H, uiRight, logoY: m + 3 * u, logoH: 6.5 * u, headY: m + 17 * u, courseY: m + 22.5 * u,
+    headPx: 5.4 * u, coursePx: 3.6 * u };
+  // landscape: logo + heading a bit smaller (user 2026-12-18)
+  if (land) Object.assign(L, { logoH: 5.2 * u, headY: m + 14.2 * u, courseY: m + 19 * u, headPx: 4.4 * u, coursePx: 3 * u });
   // floating name sign: horizontal, centred at the bottom (user 2026-12-17), both orientations.
   // k scales its text. Landscape (user: too big, covered people): smaller, almost on the frame
   // edge — the buttons sit in a column on the right there, so nothing covers the bottom.
@@ -401,7 +404,7 @@ export function selfieLayout(W, H, uiBottom, uiRight = 0) {
     L.sign = { x: (W - sw) / 2, y: bottom - sh - 1.5 * u, w: sw, h: sh, k: 1 };
     L.mascot = { cx: W - m - 20 * u, by: L.sign.y - 2.5 * u, h: 30 * u };
   } else {
-    const k = 0.72, sh = 28 * u * k, sw = Math.min(W * 0.36, 80 * u);
+    const k = 0.65, sh = 28 * u * k, sw = Math.min(W * 0.325, 72 * u);   // 2026-12-18: another −10%
     L.sign = { x: (W - sw) / 2, y: H - m - 2.2 * u - sh, w: sw, h: sh, k };
     L.mascot = { cx: W - uiRight - 20 * u, by: H - m - 3 * u, h: 28 * u };
   }
@@ -447,11 +450,11 @@ export function drawSelfieStatic(canvas, L, d) {
   const topW = W - 2 * m - 16 * u;
   ctx.save();
   ctx.shadowColor = CYAN; ctx.shadowBlur = 2 * u;
-  drawLine(ctx, d.heading, 800, 5.4 * u, 2.6 * u, topW, W / 2, L.headY, '#c9fbff');
+  drawLine(ctx, d.heading, 800, L.headPx, 2.6 * u, topW, W / 2, L.headY, '#c9fbff');
   ctx.restore();
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 1.2 * u;
-  drawLine(ctx, d.course, 800, 3.6 * u, 2 * u, topW, W / 2, L.courseY, '#ffffff');
+  drawLine(ctx, d.course, 800, L.coursePx, 2 * u, topW, W / 2, L.courseY, '#ffffff');
   ctx.restore();
   return textBoxes.slice();
 }
